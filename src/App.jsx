@@ -529,7 +529,7 @@ export default function App() {
   );
 
   // Verrouillage PIN pour l'Espace Coach (empêche un joueur curieux d'accéder aux réglages)
-  const COACH_PIN = '1472';
+  const COACH_PIN = '2026';
   const [isCoachAuthenticated, setIsCoachAuthenticated] = useState(() => {
     try {
       return sessionStorage.getItem('fc_bondues_coach_auth') === 'true';
@@ -1099,11 +1099,14 @@ export default function App() {
 
   // Copier le lien direct réservé aux joueurs pour partage WhatsApp / QR Code
   const handleCopyPlayerLink = () => {
-    const baseUrl = window.location.origin + window.location.pathname;
+    const isVercelApp = window.location.hostname.includes('vercel.app');
+    const baseUrl = isVercelApp
+      ? 'https://fc-bondues-ams-velc.vercel.app/'
+      : window.location.origin + window.location.pathname;
     const playerUrl = `${baseUrl}?mode=joueur`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(playerUrl);
-      showToast('Lien Joueur copié ! Prêt à coller dans le groupe WhatsApp U18 R1.');
+      showToast('Lien public Joueur copié ! Prêt à coller sur WhatsApp.');
     } else {
       showToast(`Lien Joueur : ${playerUrl}`);
     }
