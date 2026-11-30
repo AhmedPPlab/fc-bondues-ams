@@ -2611,3 +2611,1123 @@ function SessionDetailTab({
       },
       applyToAllPlayers
     );
+    setShowSessionSettings(false);
+  };
+
+  const startEditing = (player, existingEntry) => {
+    setEditingPlayerId(player.id);
+    setEditRpe(existingEntry ? existingEntry.rpe : 5);
+    setEditDuration(
+      existingEntry ? existingEntry.duration : session.effectiveDuration
+    );
+  };
+
+  const saveEdit = (playerId) => {
+    const existing = entries.find(
+      (e) => e.sessionId === session.id && e.playerId === playerId
+    );
+    const isCustom =
+      session.type === 'match' || Number(editDuration) !== Number(session.effectiveDuration);
+
+    onSaveEntry({
+      sessionId: session.id,
+      playerId,
+      rpe: editRpe,
+      duration: editDuration,
+      isCustomDuration: isCustom,
+      painStatus: existing?.painStatus || 'ras',
+      painZone: existing?.painZone || '',
+      painLevel: existing?.painLevel || 0
+    });
+    setEditingPlayerId(null);
+  };
+
+  const sessionRows = useMemo(() => {
+    return players.map((player) => {
+      const entry = entries.find(
+        (e) => e.sessionId === session.id && e.playerId === player.id
+      );
+      const scaleObj = entry
+        ? BORG_CR10_SCALE.find((b) => b.value === entry.rpe)
+        : null;
+      return {
+        player,
+        entry,
+        scaleObj,
+        load: entry ? entry.rpe * entry.duration : 0
+      };
+    });
+  }, [players, entries, session.id]);
+
+  const respondedRows = sessionRows.filter((r) => r.entry);
+  const avgRpe =
+    respondedRows.length > 0
+      ? (
+          respondedRows.reduce((s, r) => s + r.entry.rpe, 0) / respondedRows.length
+        ).toFixed(1)
+      : '0.0';
+  const avgLoad =
+    respondedRows.length > 0
+      ? Math.round(
+          respondedRows.reduce((s, r) => s + r.load, 0) / respondedRows.length
+        )
+      : 0;
+
+  const totalDur = session.totalDuration || 90;
+  const pctEffective =
+    totalDur > 0 ? Math.round((session.effectiveDuration / totalDur) * 100) : 100;
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span
+                className={`text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
+                  session.type === 'match'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {session.type === 'match' ? 'Match Compétition' : 'Séance Entraînement'}
+              </span>
+              <span className="text-xs font-semibold text-slate-500">
+                Date : {session.date}
+              </span>
+              {session.type !== 'match' && (
+                <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">
+                  {session.effectiveDuration} min effectives / {totalDur} min ({pctEffective}%)
+                </span>
+              )}
+            </div>
+            <h2 className="text-xl font-extrabold text-slate-900">{session.title}</h2>
+            <p className="text-sm text-slate-600">{session.theme}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-4 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200">
+              <div>
+                <div className="text-[11px] text-slate-500 font-semibold">Présents</div>
+                <div className="text-base font-black text-slate-900">
+                  {respondedRows.length} / {players.length}
+                </div>
+              </div>
+              <div className="h-7 w-px bg-slate-200" />
+              <div>
+                <div className="text-[11px] text-slate-500 font-semibold">RPE Moy.</div>
+                <div className="text-base font-black text-emerald-700">{avgRpe} / 10</div>
+              </div>
+              <div className="h-7 w-px bg-slate-200" />
+              <div>
+                <div className="text-[11px] text-slate-500 font-semibold">CW Moy.</div>
+                <div className="text-base font-black text-slate-900">{avgLoad} u.a.</div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowSessionSettings(!showSessionSettings)}
+              className={`px-4 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 transition border ${
+                showSessionSettings
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
+              }`}
+            >
+              <Sliders className="w-4 h-4" />
+              Paramètres Séance / Temps effectif
+            </button>
+          </div>
+        </div>
+
+        {showSessionSettings && (
+          <form
+            onSubmit={handleSaveSessionParams}
+            className="pt-4 border-t border-slate-200 bg-slate-50/80 p-4 rounded-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-emerald-600" />
+                Configuration Coach de la séance (recalcul instantané des charges)
+              </h3>
+              <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
+                Ratio temps effectif :{' '}
+                {paramTotalDuration > 0
+                  ? Math.round((paramEffectiveDuration / paramTotalDuration) * 100)
+                  : 100}
+                %
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Titre de l’onglet
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={paramTitle}
+                  onChange={(e) => setParamTitle(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Type de séance
+                </label>
+                <select
+                  value={paramType}
+                  onChange={(e) => setParamType(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold"
+                >
+                  <option value="training">⚽ Entraînement (Temps effectif verrouillé)</option>
+                  <option value="match">🏆 Match (Temps de jeu individuel)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Durée totale séance (min)
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  max="180"
+                  required
+                  value={paramTotalDuration}
+                  onChange={(e) => setParamTotalDuration(Number(e.target.value))}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-emerald-800 mb-1">
+                  Temps effectif fixé (min)
+                </label>
+                <input
+                  type="number"
+                  min="5"
+                  max="180"
+                  required
+                  value={paramEffectiveDuration}
+                  onChange={(e) => setParamEffectiveDuration(Number(e.target.value))}
+                  className="w-full p-2.5 bg-emerald-50 border-2 border-emerald-500 rounded-xl text-sm font-black text-emerald-950"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Contenu / Thème
+                </label>
+                <input
+                  type="text"
+                  value={paramTheme}
+                  onChange={(e) => setParamTheme(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  value={paramDate}
+                  onChange={(e) => setParamDate(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyToAllPlayers}
+                  onChange={(e) => setApplyToAllPlayers(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                Appliquer ce nouveau temps effectif à tous les joueurs déjà saisis sur cette séance
+              </label>
+
+              <div className="flex items-center gap-2">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Supprimer séance
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSession(session.id)}
+                    className="px-3 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold"
+                  >
+                    Confirmer suppression
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs"
+                >
+                  <Save className="w-4 h-4" /> Enregistrer &amp; Recalculer
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                <th className="py-3.5 px-4">Joueur (26)</th>
+                <th className="py-3.5 px-3">Statut</th>
+                <th className="py-3.5 px-3 text-center">
+                  {session.type === 'match' ? 'Temps de jeu' : 'Temps effectif'}
+                </th>
+                <th className="py-3.5 px-4">Note Borg CR-10 &amp; Descripteur</th>
+                <th className="py-3.5 px-3 text-center">CW (u.a.)</th>
+                <th className="py-3.5 px-4">Retour Physique</th>
+                <th className="py-3.5 px-4 text-right">Contrôle Coach</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {sessionRows.map(({ player, entry, scaleObj, load }) => {
+                const isEditing = editingPlayerId === player.id;
+
+                return (
+                  <tr
+                    key={player.id}
+                    className={
+                      entry ? 'bg-white hover:bg-slate-50/70' : 'bg-slate-50/40'
+                    }
+                  >
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-900">
+                        <span className="text-xs font-semibold text-slate-400 mr-1.5">
+                          #{player.number}
+                        </span>
+                        {player.lastName.toUpperCase()} {player.firstName}
+                      </div>
+                      <div className="text-xs text-slate-400">{player.position}</div>
+                    </td>
+
+                    <td className="py-3 px-3">
+                      {entry ? (
+                        <div>
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Présent
+                          </span>
+                          <span className="block text-[10px] text-slate-400 mt-0.5">
+                            {entry.timestamp}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                          Absent / En attente
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 text-center">
+                      {isEditing ? (
+                        <div className="flex items-center justify-center gap-1">
+                          <input
+                            type="number"
+                            min="1"
+                            max="150"
+                            value={editDuration}
+                            onChange={(e) => setEditDuration(Number(e.target.value))}
+                            className="w-16 p-1.5 border border-slate-300 rounded-lg text-center font-bold"
+                          />
+                          <span className="text-xs text-slate-500">m</span>
+                        </div>
+                      ) : entry ? (
+                        <div className="inline-flex items-center gap-1 font-bold text-slate-800">
+                          <span>{entry.duration} min</span>
+                          {entry.isCustomDuration && session.type !== 'match' && (
+                            <span
+                              className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-extrabold"
+                              title="Durée individuelle personnalisée"
+                            >
+                              Perso
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-300">-</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4">
+                      {isEditing ? (
+                        <select
+                          value={editRpe}
+                          onChange={(e) => setEditRpe(Number(e.target.value))}
+                          className="p-1.5 border border-slate-300 rounded-lg text-xs font-bold bg-white"
+                        >
+                          {BORG_CR10_SCALE.map((b) => (
+                            <option key={b.value} value={b.value}>
+                              {b.value} - {b.label}
+                            </option>
+                          ))}
+                        </select>
+                      ) : entry && scaleObj ? (
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${scaleObj.badgeColor}`}
+                          >
+                            {entry.rpe}
+                          </span>
+                          <span className="font-bold text-slate-800 text-xs sm:text-sm">
+                            {scaleObj.label}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">
+                          -
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-3 text-center">
+                      {isEditing ? (
+                        <span className="font-black text-emerald-700">
+                          {editRpe * editDuration} u.a.
+                        </span>
+                      ) : entry ? (
+                        <span className="font-black text-slate-900 text-base">
+                          {load} u.a.
+                        </span>
+                      ) : (
+                        <span className="text-slate-300">0</span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4">
+                      {!entry ? (
+                        <span className="text-xs text-slate-300">-</span>
+                      ) : entry.painStatus === 'ras' ? (
+                        <span className="text-xs font-semibold text-emerald-700">
+                          RAS
+                        </span>
+                      ) : (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                            entry.painStatus === 'blessure'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {entry.painStatus === 'blessure' ? '🩹' : '⚠️'} {entry.painZone} (
+                          {entry.painLevel}/10)
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {isEditing ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => saveEdit(player.id)}
+                            className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Save className="w-3.5 h-3.5" /> OK
+                          </button>
+                          <button
+                            onClick={() => setEditingPlayerId(null)}
+                            className="p-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => startEditing(player, entry)}
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            {entry ? 'Modifier' : 'Saisir'}
+                          </button>
+                          {entry && (
+                            <button
+                              onClick={() => onDeleteEntry(session.id, player.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                              title="Marquer absent / Effacer la saisie"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SOUS-ONGLET C : INFIRMERIE & SUIVI MÉDICAL
+// ============================================================================
+function MedicalTab({ injuries, players, onUpdateInjuryStatus }) {
+  return (
+    <div className="space-y-5">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+          <Stethoscope className="w-5 h-5 text-rose-600" />
+          Suivi Médical, Gênes &amp; Réathlétisation
+        </h2>
+        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+          Tous les signalements de douleurs effectués lors des check-ins RPE remontent automatiquement ici.
+        </p>
+      </div>
+
+      {injuries.length === 0 ? (
+        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center">
+          <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
+          <h3 className="font-bold text-slate-800">Infirmerie vide !</h3>
+          <p className="text-sm text-slate-500">
+            Aucun joueur blessé ou en vigilance sur cette catégorie.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {injuries.map((inj) => {
+            const player = players.find((p) => p.id === inj.playerId);
+            if (!player) return null;
+
+            return (
+              <div
+                key={inj.id}
+                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-4"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div>
+                      <span className="text-xs font-bold uppercase text-slate-400">
+                        {player.position} • Signalé le {inj.dateReported}
+                      </span>
+                      <h3 className="text-lg font-extrabold text-slate-900">
+                        {player.lastName.toUpperCase()} {player.firstName}
+                      </h3>
+                    </div>
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                        inj.status === 'Disponible'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : inj.status.includes('Soins')
+                          ? 'bg-rose-100 text-rose-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {inj.status}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 my-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                    <div>
+                      <div className="text-[11px] text-slate-500">Zone anatomique</div>
+                      <div className="text-sm font-extrabold text-slate-900">
+                        {inj.zone}
+                      </div>
+                    </div>
+                    <div className="h-7 w-px bg-slate-200" />
+                    <div>
+                      <div className="text-[11px] text-slate-500">Douleur déclarée</div>
+                      <div className="text-sm font-extrabold text-rose-600">
+                        {inj.painLevel} / 10
+                      </div>
+                    </div>
+                    <div className="h-7 w-px bg-slate-200" />
+                    <div>
+                      <div className="text-[11px] text-slate-500">Retour estimé</div>
+                      <div className="text-sm font-bold text-slate-800">
+                        {inj.expectedReturn || 'À définir'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 italic bg-amber-50/50 p-2.5 rounded-lg border border-amber-100">
+                    « {inj.notes} »
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-600">
+                    Statut médical :
+                  </label>
+                  <select
+                    value={inj.status}
+                    onChange={(e) =>
+                      onUpdateInjuryStatus(inj.id, e.target.value, inj.expectedReturn, inj.notes)
+                    }
+                    className="p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800"
+                  >
+                    <option value="Soins / Protocole kiné">Soins / Protocole kiné</option>
+                    <option value="Reprise adaptée">Reprise adaptée</option>
+                    <option value="À surveiller (Gêne)">À surveiller (Gêne)</option>
+                    <option value="Disponible">Disponible (Aptitude validée)</option>
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// SOUS-ONGLET D : GESTION COMPLÈTE DE L'EFFECTIF (AJOUT / ÉDITION / SUPPRESSION)
+// ============================================================================
+function RosterTab({
+  players,
+  playerMetrics,
+  onAddPlayer,
+  onUpdatePlayer,
+  onDeletePlayer
+}) {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [position, setPosition] = useState('Milieu');
+  const [number, setNumber] = useState(players.length + 1);
+
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({});
+
+  const handleCreate = (e) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim()) return;
+    onAddPlayer({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      position,
+      number: Number(number) || players.length + 1
+    });
+    setFirstName('');
+    setLastName('');
+    setNumber(players.length + 2);
+  };
+
+  const startEditPlayer = (p) => {
+    setEditingId(p.id);
+    setEditForm({
+      number: p.number || '',
+      firstName: p.firstName,
+      lastName: p.lastName,
+      position: p.position,
+      medicalStatus: p.medicalStatus || 'Apte',
+      chronicLoadAvg: p.chronicLoadAvg || 1100
+    });
+  };
+
+  const savePlayerEdit = (playerId) => {
+    onUpdatePlayer(playerId, {
+      ...editForm,
+      number: Number(editForm.number),
+      chronicLoadAvg: Number(editForm.chronicLoadAvg)
+    });
+    setEditingId(null);
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
+        <h3 className="text-base font-extrabold text-slate-900 mb-1 flex items-center gap-2">
+          <UserPlus className="w-4 h-4 text-emerald-600" />
+          Ajouter un joueur à l’effectif
+        </h3>
+        <p className="text-xs text-slate-500 mb-4">
+          Le joueur apparaîtra immédiatement dans la liste du Portail Joueur et dans toutes les séances.
+        </p>
+        <form onSubmit={handleCreate} className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">N°</label>
+              <input
+                type="number"
+                min="1"
+                max="99"
+                value={number}
+                onChange={(e) => setNumber(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">Poste</label>
+              <select
+                value={position}
+                onChange={(e) => setPosition(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold"
+              >
+                <option value="Gardien">Gardien</option>
+                <option value="Défenseur">Défenseur</option>
+                <option value="Milieu">Milieu</option>
+                <option value="Attaquant">Attaquant</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Prénom</label>
+            <input
+              type="text"
+              required
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              placeholder="Ex: Lucas"
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Nom</label>
+            <input
+              type="text"
+              required
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              placeholder="Ex: DUPONT"
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition"
+          >
+            + Ajouter à l’effectif
+          </button>
+        </form>
+      </div>
+
+      <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+          <span className="font-extrabold text-slate-900">
+            Effectif U18 R1 ({players.length} joueurs)
+          </span>
+          <span className="text-xs text-slate-500">
+            Clique sur « Éditer » pour modifier un nom, poste ou statut
+          </span>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {playerMetrics.map((p) => {
+            const isEditing = editingId === p.id;
+            return (
+              <div
+                key={p.id}
+                className="p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50"
+              >
+                {isEditing ? (
+                  <div className="flex-1 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <input
+                      type="number"
+                      value={editForm.number}
+                      onChange={(e) => setEditForm({ ...editForm, number: e.target.value })}
+                      className="p-1.5 border border-slate-300 rounded-lg text-xs font-bold"
+                      placeholder="N°"
+                    />
+                    <input
+                      type="text"
+                      value={editForm.firstName}
+                      onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })}
+                      className="p-1.5 border border-slate-300 rounded-lg text-xs font-semibold"
+                      placeholder="Prénom"
+                    />
+                    <input
+                      type="text"
+                      value={editForm.lastName}
+                      onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })}
+                      className="p-1.5 border border-slate-300 rounded-lg text-xs font-bold"
+                      placeholder="Nom"
+                    />
+                    <select
+                      value={editForm.position}
+                      onChange={(e) => setEditForm({ ...editForm, position: e.target.value })}
+                      className="p-1.5 border border-slate-300 rounded-lg text-xs font-semibold"
+                    >
+                      <option value="Gardien">Gardien</option>
+                      <option value="Défenseur">Défenseur</option>
+                      <option value="Milieu">Milieu</option>
+                      <option value="Attaquant">Attaquant</option>
+                    </select>
+                    <select
+                      value={editForm.medicalStatus}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, medicalStatus: e.target.value })
+                      }
+                      className="p-1.5 border border-slate-300 rounded-lg text-xs font-semibold"
+                    >
+                      <option value="Apte">✅ Apte</option>
+                      <option value="Adapté">⚠️ Adapté</option>
+                      <option value="Blessé">🩹 Blessé</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="font-bold text-slate-900 flex items-center gap-2">
+                      <span className="text-xs font-extrabold text-slate-400">
+                        #{p.number}
+                      </span>
+                      <span>
+                        {p.lastName.toUpperCase()} {p.firstName}
+                      </span>
+                      <span
+                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                          p.medicalStatus === 'Blessé'
+                            ? 'bg-rose-100 text-rose-800'
+                            : p.medicalStatus === 'Adapté'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {p.medicalStatus || 'Apte'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {p.position} • CW Période : <strong>{p.totalWeeklyLoad} u.a.</strong> ({p.totalMinutes} min cumulées)
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 self-end sm:self-center">
+                  {isEditing ? (
+                    <>
+                      <button
+                        onClick={() => savePlayerEdit(p.id)}
+                        className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                      >
+                        <Save className="w-3.5 h-3.5" /> Enregistrer
+                      </button>
+                      <button
+                        onClick={() => setEditingId(null)}
+                        className="p-1.5 bg-slate-200 text-slate-700 rounded-lg text-xs"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => startEditPlayer(p)}
+                        className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Éditer
+                      </button>
+                      <button
+                        onClick={() => onDeletePlayer(p.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                        title="Retirer le joueur"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODALE 1 : CRÉATION D'UNE NOUVELLE SÉANCE OU MATCH
+// ============================================================================
+function CreateSessionModal({ onClose, onCreate }) {
+  const [type, setType] = useState('training');
+  const [dayLabel, setDayLabel] = useState('Vendredi 18/09');
+  const [title, setTitle] = useState('Vendredi 18/09 - Entraînement');
+  const [theme, setTheme] = useState('Séance terrain');
+  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [totalDuration, setTotalDuration] = useState(90);
+  const [effectiveDuration, setEffectiveDuration] = useState(65);
+
+  const handleTypeChange = (newType) => {
+    setType(newType);
+    if (newType === 'match') {
+      setDayLabel('Dimanche 20/09');
+      setTitle('Dimanche 20/09 - Match');
+      setTotalDuration(90);
+      setEffectiveDuration(90);
+    } else {
+      setDayLabel('Vendredi 18/09');
+      setTitle('Vendredi 18/09 - Entraînement');
+      setTotalDuration(90);
+      setEffectiveDuration(65);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onCreate({
+      type,
+      dayLabel,
+      title,
+      theme,
+      date,
+      totalDuration: Number(totalDuration),
+      effectiveDuration: Number(effectiveDuration)
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+        <h3 className="text-lg font-extrabold text-slate-900 mb-1">
+          Nouvelle Séance ou Match
+        </h3>
+        <p className="text-xs text-slate-500 mb-4">
+          Crée un nouvel onglet de suivi RPE et définis le temps effectif de travail.
+        </p>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => handleTypeChange('training')}
+              className={`py-2.5 rounded-xl font-bold text-xs border ${
+                type === 'training'
+                  ? 'bg-emerald-600 text-white border-emerald-700'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              ⚽ Entraînement
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTypeChange('match')}
+              className={`py-2.5 rounded-xl font-bold text-xs border ${
+                type === 'match'
+                  ? 'bg-amber-500 text-white border-amber-600'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              🏆 Match Officiel / Amical
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Libellé court (Onglet)
+              </label>
+              <input
+                type="text"
+                required
+                value={dayLabel}
+                onChange={(e) => setDayLabel(e.target.value)}
+                placeholder="Ex: Mardi 22/09"
+                className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Titre affiché
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-semibold"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Contenu / Adversaire
+            </label>
+            <input
+              type="text"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value)}
+              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Durée totale (min)
+              </label>
+              <input
+                type="number"
+                min="10"
+                max="180"
+                required
+                value={totalDuration}
+                onChange={(e) => setTotalDuration(e.target.value)}
+                className="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-emerald-800 mb-1">
+                {type === 'match'
+                  ? 'Temps de jeu réf. (min)'
+                  : 'Temps effectif (min)'}
+              </label>
+              <input
+                type="number"
+                min="5"
+                max="180"
+                required
+                value={effectiveDuration}
+                onChange={(e) => setEffectiveDuration(e.target.value)}
+                className="w-full p-2.5 bg-emerald-50 border-2 border-emerald-500 rounded-xl text-sm font-black text-emerald-950"
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm"
+            >
+              Créer l’onglet
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// MODALE 2 : ÉVOLUTIVITÉ MULTI-CATÉGORIES & MULTI-CLUBS
+// ============================================================================
+function AddStructureModal({ currentClub, onClose, onSave }) {
+  const [mode, setMode] = useState('category');
+  const [categoryName, setCategoryName] = useState('');
+  const [clubName, setClubName] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave({
+      isNewClub: mode === 'club',
+      clubName,
+      categoryName
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+        <h3 className="text-lg font-extrabold text-slate-900 mb-1">
+          Déploiement Multi-Équipes / Clubs
+        </h3>
+        <p className="text-xs text-slate-500 mb-4">
+          Ajoute une nouvelle catégorie au {currentClub.name} ou déploie l’outil pour un autre club amateur.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => setMode('category')}
+            className={`py-2 rounded-xl text-xs font-bold border ${
+              mode === 'category'
+                ? 'bg-emerald-600 text-white border-emerald-700'
+                : 'bg-slate-50 text-slate-700 border-slate-200'
+            }`}
+          >
+            + Catégorie ({currentClub.name})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('club')}
+            className={`py-2 rounded-xl text-xs font-bold border ${
+              mode === 'club'
+                ? 'bg-emerald-600 text-white border-emerald-700'
+                : 'bg-slate-50 text-slate-700 border-slate-200'
+            }`}
+          >
+            + Nouveau Club Amateur
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'club' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Nom du Club
+              </label>
+              <input
+                type="text"
+                required
+                value={clubName}
+                onChange={(e) => setClubName(e.target.value)}
+                placeholder="Ex: US Tourcoing, Olympique Marcquois..."
+                className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Nom de la Catégorie / Équipe
+            </label>
+            <input
+              type="text"
+              required
+              value={categoryName}
+              onChange={(e) => setCategoryName(e.target.value)}
+              placeholder="Ex: U19 Nat, U15 R1, Seniors R2..."
+              className="w-full p-2.5 border border-slate-300 rounded-xl text-sm"
+            />
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm"
+            >
+              Enregistrer
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
