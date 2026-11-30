@@ -18,6 +18,7 @@ import {
   Edit3,
   Save,
   Trash2,
+  Award,
   BarChart3,
   HeartPulse,
   Building2,
@@ -425,6 +426,7 @@ const cloudUpsertRow = async (payloadData) => {
 // COMPOSANT PRINCIPAL : APPLICATION AMS
 // ============================================================================
 export default function App() {
+  // Chargement initial depuis localStorage (cache instantané)
   const [appData, setAppData] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -437,10 +439,12 @@ export default function App() {
     return INITIAL_DATA;
   });
 
+  // Statut de synchronisation Cloud Supabase ('local' | 'syncing' | 'connected' | 'error')
   const [syncStatus, setSyncStatus] = useState(isCloudConfigured ? 'syncing' : 'local');
   const isRemoteUpdateRef = React.useRef(false);
   const lastRemoteUpdatedAtRef = React.useRef('');
 
+  // Chargement initial depuis Supabase & synchronisation périodique (toutes les 5s)
   useEffect(() => {
     if (!isCloudConfigured) return;
 
@@ -480,6 +484,7 @@ export default function App() {
     };
   }, []);
 
+  // Sauvegarde automatique dans localStorage + Supabase
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
@@ -507,34 +512,68 @@ export default function App() {
     pushToCloud();
   }, [appData]);
 
+  // Contexte actif (Multi-clubs & Multi-catégories)
   const [selectedClubId, setSelectedClubId] = useState('fc-bondues');
   const [selectedCategory, setSelectedCategory] = useState('U18 R1');
 
+  // Détection automatique du lien direct joueur (?mode=joueur)
   const isPlayerLinkLocked = useMemo(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     return params.get('mode') === 'joueur';
   }, []);
 
+  // Mode d'affichage : 'coach' (Staff/Tableau de bord) ou 'player' (Portail Saisie Joueur)
   const [viewMode, setViewMode] = useState(() =>
     isPlayerLinkLocked ? 'player' : 'coach'
   );
 
+  // Verrouillage PIN pour l'Espace Coach (empêche un joueur curieux d'accéder aux réglages)
+  const COACH_PIN = '1472';
+  const [isCoachAuthenticated, setIsCoachAuthenticated] = useState(() => {
+    try {
+      return sessionStorage.getItem('fc_bondues_coach_auth') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState(false);
+
+  const handleUnlockCoach = (e) => {
+    e.preventDefault();
+    if (pinInput.trim() === COACH_PIN) {
+      setIsCoachAuthenticated(true);
+      setPinError(false);
+      try {
+        sessionStorage.setItem('fc_bondues_coach_auth', 'true');
+      } catch {}
+    } else {
+      setPinError(true);
+    }
+  };
+
+  // Onglet actif dans l'Espace Coach : 'overview' | 'medical' | 'players' | session.id
   const [coachActiveTab, setCoachActiveTab] = useState('overview');
+
+  // Filtre temporel de la Vue d'ensemble : 'week' | 'month' | 'all'
   const [overviewGranularity, setOverviewGranularity] = useState('week');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState('all');
 
+  // Notification Toast non-bloquante
   const [toast, setToast] = useState(null);
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3800);
   };
 
+  // Données filtrées par club et catégorie sélectionnés
   const currentClub = useMemo(
     () => appData.clubs.find((c) => c.id === selectedClubId) || appData.clubs[0],
     [appData.clubs, selectedClubId]
   );
 
+  // S'assurer que la catégorie existe pour le club sélectionné
   useEffect(() => {
     if (currentClub && !currentClub.categories.includes(selectedCategory)) {
       setSelectedCategory(currentClub.categories[0]);
@@ -565,6 +604,9 @@ export default function App() {
     [appData.injuries, selectedClubId, selectedCategory]
   );
 
+  // ============================================================================
+  // DÉCOUPAGE PAR SEMAINE & PAR MOIS POUR LA VUE D'ENSEMBLE
+  // ============================================================================
   const periodOptions = useMemo(() => {
     const monthsFormatter = new Intl.DateTimeFormat('fr-FR', {
       month: 'long',
@@ -623,6 +665,7 @@ export default function App() {
     };
   }, [teamSessions]);
 
+  // Synchroniser automatiquement la période sélectionnée quand on bascule Semaine / Mois
   useEffect(() => {
     const list =
       overviewGranularity === 'week'
@@ -658,6 +701,9 @@ export default function App() {
     return list.find((item) => item.key === selectedPeriodKey)?.label || '';
   }, [overviewGranularity, selectedPeriodKey, periodOptions]);
 
+  // ============================================================================
+  // CALCULS SCIENTIFIQUES (CHARGE FOSTER, MONOTONIE, CONTRAINTE, ACWR)
+  // ============================================================================
   const playerMetrics = useMemo(() => {
     const activeSessions =
       filteredOverviewSessions.length > 0 ? filteredOverviewSessions : teamSessions;
@@ -687,11 +733,13 @@ export default function App() {
       );
       const completedSessions = playerEntries.filter((item) => item.entry).length;
 
+      // Calcul ACWR (Charge Période / Charge Chronique ajustée à la période)
       const baseChronic = player.chronicLoadAvg || 1100;
       const periodChronic =
         overviewGranularity === 'month' ? baseChronic * 4 : baseChronic;
       const acwr = periodChronic > 0 ? +(periodLoad / periodChronic).toFixed(2) : 0;
 
+      // Calcul exact de ton fichier Excel : CW moy / jour, Écart-type (STDEV), Monotonie & Contrainte
       const dailyLoads = Array.from({ length: daysCount }, (_, idx) =>
         idx < playerEntries.length ? playerEntries[idx].load : 0
       );
@@ -703,10 +751,12 @@ export default function App() {
       const monotony = stdDev > 0 ? +(meanDaily / stdDev).toFixed(2) : 0;
       const strain = Math.round(periodLoad * monotony);
 
+      // Statut blessure active
       const activeInjury = teamInjuries.find(
         (inj) => inj.playerId === player.id && inj.status !== 'Disponible'
       );
 
+      // Dernier signalement douleur
       const latestPainEntry = [...playerEntries]
         .reverse()
         .find((pe) => pe.entry && pe.entry.painStatus !== 'ras');
@@ -780,6 +830,7 @@ export default function App() {
     teamInjuries
   ]);
 
+  // Ajout ou mise à jour d'une entrée RPE (Joueur ou Coach) + création automatique alerte blessure
   const handleSaveRpeEntry = ({
     sessionId,
     playerId,
@@ -880,6 +931,7 @@ export default function App() {
     );
   };
 
+  // Modification par le Coach des paramètres d'une séance (Durée totale, Durée effective, titre, date, recalcul automatique)
   const handleUpdateSession = (sessionId, updates, applyToAllEntries = false) => {
     setAppData((prev) => {
       const updatedSessions = prev.sessions.map((s) =>
@@ -1045,6 +1097,7 @@ export default function App() {
     showToast('Données de démonstration FC Bondues U18 R1 réinitialisées.');
   };
 
+  // Copier le lien direct réservé aux joueurs pour partage WhatsApp / QR Code
   const handleCopyPlayerLink = () => {
     const baseUrl = window.location.origin + window.location.pathname;
     const playerUrl = `${baseUrl}?mode=joueur`;
@@ -1058,9 +1111,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
+      {/* ====================================================================
+          BARRE DE NAVIGATION SUPÉRIEURE (IDENTITÉ CLUB + SÉLECTEURS + MODE)
+         ==================================================================== */}
       <header className="bg-slate-950 text-white border-b border-emerald-900/60 sticky top-0 z-40 shadow-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            {/* Logo & Identité du Club */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-800 flex items-center justify-center shadow-inner border border-emerald-400/30 shrink-0">
@@ -1100,6 +1157,7 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Switcher Mobile rapide Coach / Joueur (masqué si accès via ?mode=joueur) */}
               {!isPlayerLinkLocked && (
                 <div className="flex lg:hidden bg-slate-900 p-1 rounded-lg border border-slate-800">
                   <button
@@ -1128,7 +1186,9 @@ export default function App() {
               )}
             </div>
 
+            {/* Sélecteurs Multi-Clubs / Multi-Catégories & Basculeur Desktop */}
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              {/* Sélecteur Club */}
               <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
                 <Building2 className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
                 <select
@@ -1145,6 +1205,7 @@ export default function App() {
                 </select>
               </div>
 
+              {/* Sélecteur Catégorie */}
               <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
                 <Users className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
                 <select
@@ -1161,6 +1222,7 @@ export default function App() {
                 </select>
               </div>
 
+              {/* Basculeur Desktop Espace Coach vs Portail Joueur */}
               {!isPlayerLinkLocked && (
                 <div className="hidden lg:flex bg-slate-900 p-1 rounded-xl border border-slate-800">
                   <button
@@ -1192,6 +1254,7 @@ export default function App() {
         </div>
       </header>
 
+      {/* Notification Toast */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-emerald-500/50 flex items-center gap-3 animate-fade-in">
           <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
@@ -1201,6 +1264,9 @@ export default function App() {
         </div>
       )}
 
+      {/* ====================================================================
+          CONTENU PRINCIPAL SELON LE MODE (PORTAIL JOUEUR OU ESPACE COACH)
+         ==================================================================== */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7">
         {viewMode === 'player' ? (
           <PlayerCheckInPortal
@@ -1213,6 +1279,50 @@ export default function App() {
             onSubmitRpe={handleSaveRpeEntry}
             onSwitchToCoach={() => setViewMode('coach')}
           />
+        ) : !isCoachAuthenticated ? (
+          <div className="max-w-md mx-auto mt-8 bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-lg text-center">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-7 h-7" />
+            </div>
+            <h2 className="text-xl font-extrabold text-slate-900">
+              Accès Réservé Staff — {currentClub.name}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 mb-6">
+              Saisis le code PIN Staff pour accéder au tableau de bord et modifier les séances.
+            </p>
+            <form onSubmit={handleUnlockCoach} className="space-y-4">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={8}
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setPinError(false);
+                }}
+                placeholder="Code PIN Staff"
+                className="w-full p-3.5 text-center text-2xl font-black tracking-widest bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-emerald-500 focus:outline-none"
+              />
+              {pinError && (
+                <p className="text-xs font-bold text-rose-600">
+                  Code PIN incorrect. Réessaie.
+                </p>
+              )}
+              <button
+                type="submit"
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl transition shadow-sm"
+              >
+                Déverrouiller l’Espace Coach
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('player')}
+                className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800"
+              >
+                Je suis un joueur → Aller au formulaire RPE
+              </button>
+            </form>
+          </div>
         ) : (
           <CoachDashboard
             club={currentClub}
@@ -1249,6 +1359,7 @@ export default function App() {
         )}
       </main>
 
+      {/* Pied de page scientifique */}
       <footer className="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
         <p>
           <strong>{currentClub.name} ({selectedCategory})</strong> — Suivi de la charge interne selon la méthode{' '}
@@ -1286,7 +1397,8 @@ function PlayerCheckInPortal({
   const [isCustomDuration, setIsCustomDuration] = useState(false);
   const [rpe, setRpe] = useState(null);
 
-  const [painStatus, setPainStatus] = useState('ras');
+  // État physique / Blessure
+  const [painStatus, setPainStatus] = useState('ras'); // 'ras' | 'gene' | 'blessure'
   const [painZone, setPainZone] = useState('Ischio-jambiers');
   const [painLevel, setPainLevel] = useState(3);
 
@@ -1298,6 +1410,7 @@ function PlayerCheckInPortal({
     [sessions, selectedSessionId]
   );
 
+  // Synchroniser le temps effectif défini par le coach lors du changement de séance
   useEffect(() => {
     if (activeSession) {
       const existing = entries.find(
@@ -1439,6 +1552,7 @@ function PlayerCheckInPortal({
 
   return (
     <div className="max-w-2xl mx-auto">
+      {/* En-tête Portail Joueur */}
       <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-slate-900 text-white rounded-2xl p-5 sm:p-6 mb-5 shadow-md">
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-200 px-2.5 py-1 rounded-full border border-emerald-400/30">
@@ -1466,6 +1580,7 @@ function PlayerCheckInPortal({
           </div>
         )}
 
+        {/* ÉTAPE 1 : IDENTIFICATION DU JOUEUR */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
           <div className="flex items-center justify-between mb-3">
             <label className="text-sm font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-2">
@@ -1530,6 +1645,7 @@ function PlayerCheckInPortal({
           )}
         </div>
 
+        {/* ÉTAPE 2 : CHOIX DE LA SÉANCE / MATCH & TEMPS EFFECTIF */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
           <label className="text-sm font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-2 mb-3">
             <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center">
@@ -1573,6 +1689,7 @@ function PlayerCheckInPortal({
             })}
           </div>
 
+          {/* Temps effectif verrouillé par le coach (Séance) ou Temps de jeu individuel (Match) */}
           {activeSession && (
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1624,6 +1741,7 @@ function PlayerCheckInPortal({
                 </div>
               </div>
 
+              {/* Option cas particulier uniquement pour les entraînements */}
               {activeSession.type !== 'match' && (
                 <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between">
                   <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600 hover:text-slate-900">
@@ -1641,6 +1759,7 @@ function PlayerCheckInPortal({
           )}
         </div>
 
+        {/* ÉTAPE 3 : ÉCHELLE SCIENTIFIQUE DE BORG CR-10 */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
           <div className="mb-3">
             <label className="text-sm font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-2">
@@ -1695,6 +1814,7 @@ function PlayerCheckInPortal({
             })}
           </div>
 
+          {/* Aperçu en temps réel de la charge Foster */}
           {rpe !== null && (
             <div className="mt-4 p-3.5 rounded-xl bg-emerald-950 text-white flex items-center justify-between">
               <span className="text-xs sm:text-sm text-emerald-200">
@@ -1707,6 +1827,7 @@ function PlayerCheckInPortal({
           )}
         </div>
 
+        {/* ÉTAPE 4 : ÉTAT PHYSIQUE / SIGNALEMENT DOULEUR OU BLESSURE */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
           <label className="text-sm font-extrabold uppercase tracking-wide text-slate-800 flex items-center gap-2 mb-3">
             <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center">
@@ -1787,6 +1908,7 @@ function PlayerCheckInPortal({
           )}
         </div>
 
+        {/* BOUTON DE VALIDATION */}
         <button
           type="submit"
           className="w-full py-4 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-base sm:text-lg rounded-2xl shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2"
@@ -1837,6 +1959,7 @@ function CoachDashboard({
   const [showNewSessionModal, setShowNewSessionModal] = useState(false);
   const [showStructureModal, setShowStructureModal] = useState(false);
 
+  // Export CSV compatible Excel reprenant toutes les colonnes du classeur Suivi RPE
   const handleExportCsv = () => {
     const headers = [
       'N°',
@@ -1844,7 +1967,7 @@ function CoachDashboard({
       'Prénom',
       'Poste',
       ...sessions.flatMap((s) => [`${s.dayLabel} (min)`, `${s.dayLabel} RPE`, `${s.dayLabel} CW (u.a.)`]),
-      'CW Totale Période (u.a.)',
+      'CW Totale Semaine 1 (u.a.)',
       'CW Moy/Jour (u.a.)',
       'Écart-type (STDEV)',
       'Monotonie',
@@ -1894,6 +2017,7 @@ function CoachDashboard({
 
   return (
     <div className="space-y-6">
+      {/* BANDEAU D'ACTION RAPIDE STAFF */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>
           <div className="flex items-center gap-2">
@@ -1948,6 +2072,7 @@ function CoachDashboard({
         </div>
       </div>
 
+      {/* BARRE D'ONGLETS : VUE D'ENSEMBLE + CHAQUE SÉANCE + INFIRMERIE + EFFECTIF */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
           onClick={() => setActiveTab('overview')}
@@ -2026,6 +2151,7 @@ function CoachDashboard({
         </button>
       </div>
 
+      {/* CONTENU DE L'ONGLET ACTIF */}
       {activeTab === 'overview' && (
         <WeeklyOverviewTab
           sessions={
@@ -2076,6 +2202,7 @@ function CoachDashboard({
         />
       )}
 
+      {/* MODALE CRÉATION DE SÉANCE / MATCH */}
       {showNewSessionModal && (
         <CreateSessionModal
           onClose={() => setShowNewSessionModal(false)}
@@ -2086,6 +2213,7 @@ function CoachDashboard({
         />
       )}
 
+      {/* MODALE AJOUT CATÉGORIE / CLUB */}
       {showStructureModal && (
         <AddStructureModal
           currentClub={club}
@@ -2116,6 +2244,7 @@ function WeeklyOverviewTab({
   onSelectSession,
   onResetDemo
 }) {
+  // Préparation des données pour le graphique Recharts
   const chartData = useMemo(() => {
     return playerMetrics.map((p) => {
       const row = {
@@ -2138,6 +2267,7 @@ function WeeklyOverviewTab({
 
   return (
     <div className="space-y-6">
+      {/* SÉLECTEUR DE PÉRIODE (PAR SEMAINE / PAR MOIS / GLOBAL) */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Calendar className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -2205,6 +2335,7 @@ function WeeklyOverviewTab({
         </div>
       </div>
 
+      {/* 4 CARTES KPI PRINCIPALES */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-bold uppercase mb-2">
@@ -2268,6 +2399,7 @@ function WeeklyOverviewTab({
         </div>
       </div>
 
+      {/* CARTES SYNTHÈSE RAPIDE PAR SÉANCE (AVEC % TEMPS EFFECTIF COMME DANS TON EXCEL) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {sessions.map((session) => {
           const sEntries = playerMetrics
@@ -2344,6 +2476,7 @@ function WeeklyOverviewTab({
         })}
       </div>
 
+      {/* GRAPHIQUE EMPILÉ DE LA CHARGE PAR JOUEUR */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
@@ -2409,6 +2542,7 @@ function WeeklyOverviewTab({
         </div>
       </div>
 
+      {/* MATRICE COMPLÈTE DE L'EFFECTIF (COLONNES EXACTES EXCEL + ACWR) */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -2576,6 +2710,7 @@ function SessionDetailTab({
   const [editRpe, setEditRpe] = useState(6);
   const [editDuration, setEditDuration] = useState(session.effectiveDuration);
 
+  // État du panneau de paramétrage Coach de la séance
   const [showSessionSettings, setShowSessionSettings] = useState(false);
   const [paramTitle, setParamTitle] = useState(session.title);
   const [paramTheme, setParamTheme] = useState(session.theme);
@@ -2679,6 +2814,7 @@ function SessionDetailTab({
 
   return (
     <div className="space-y-5">
+      {/* En-tête de la séance + Bouton Réglages Coach */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
@@ -2739,6 +2875,7 @@ function SessionDetailTab({
           </div>
         </div>
 
+        {/* PANNEAU DE CONTRÔLE COACH : MODIFICATION TEMPS EFFECTIF, DURÉE TOTALE, TYPE */}
         {showSessionSettings && (
           <form
             onSubmit={handleSaveSessionParams}
@@ -2884,6 +3021,7 @@ function SessionDetailTab({
         )}
       </div>
 
+      {/* Tableau des 26 joueurs pour cette séance */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -3249,6 +3387,7 @@ function RosterTab({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Formulaire d'ajout rapide */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
         <h3 className="text-base font-extrabold text-slate-900 mb-1 flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-emerald-600" />
@@ -3315,6 +3454,7 @@ function RosterTab({
         </form>
       </div>
 
+      {/* Liste complète modifiable des 26 joueurs */}
       <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
           <span className="font-extrabold text-slate-900">
@@ -3632,7 +3772,7 @@ function CreateSessionModal({ onClose, onCreate }) {
 // MODALE 2 : ÉVOLUTIVITÉ MULTI-CATÉGORIES & MULTI-CLUBS
 // ============================================================================
 function AddStructureModal({ currentClub, onClose, onSave }) {
-  const [mode, setMode] = useState('category');
+  const [mode, setMode] = useState('category'); // 'category' | 'club'
   const [categoryName, setCategoryName] = useState('');
   const [clubName, setClubName] = useState('');
 
