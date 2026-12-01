@@ -450,6 +450,7 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState(isCloudConfigured ? 'syncing' : 'local');
   const [syncErrorDetail, setSyncErrorDetail] = useState('');
   const isRemoteUpdateRef = React.useRef(false);
+  const isPushingRef = React.useRef(false);
   const lastRemoteUpdatedAtRef = React.useRef('');
 
   useEffect(() => {
@@ -458,9 +459,14 @@ export default function App() {
     let isMounted = true;
 
     const loadFromCloud = async (isInitial = false) => {
+      // Ne jamais écraser l'état local pendant qu'une sauvegarde vers Supabase est en cours
+      if (isPushingRef.current && !isInitial) return;
+
       try {
         if (isInitial) setSyncStatus('syncing');
         const row = await cloudFetchRow();
+
+        if (isPushingRef.current && !isInitial) return;
 
         if (row && row.data && isMounted) {
           if (row.updated_at !== lastRemoteUpdatedAtRef.current) {
@@ -470,13 +476,20 @@ export default function App() {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(row.data));
           }
         } else if (!row && isInitial && isMounted) {
+          isPushingRef.current = true;
           await cloudUpsertRow(appData);
+          const freshRow = await cloudFetchRow();
+          if (freshRow?.updated_at) {
+            lastRemoteUpdatedAtRef.current = freshRow.updated_at;
+          }
+          isPushingRef.current = false;
         }
         if (isMounted) {
           setSyncStatus('connected');
           setSyncErrorDetail('');
         }
       } catch (err) {
+        isPushingRef.current = false;
         console.error('Erreur connexion Supabase:', err);
         if (isMounted) {
           setSyncStatus('error');
@@ -511,15 +524,22 @@ export default function App() {
     }
 
     const pushToCloud = async () => {
+      isPushingRef.current = true;
       try {
         setSyncStatus('syncing');
         await cloudUpsertRow(appData);
+        const freshRow = await cloudFetchRow();
+        if (freshRow?.updated_at) {
+          lastRemoteUpdatedAtRef.current = freshRow.updated_at;
+        }
         setSyncStatus('connected');
         setSyncErrorDetail('');
       } catch (err) {
         console.error('Erreur écriture Supabase:', err);
         setSyncStatus('error');
         setSyncErrorDetail(err?.message || 'Erreur écriture Supabase (vérifier RLS)');
+      } finally {
+        isPushingRef.current = false;
       }
     };
 
@@ -553,19 +573,21 @@ export default function App() {
     return params.get('mode') === 'joueur';
   }, []);
 
-  const [viewMode, setViewMode] = useState(() =>
-    isPlayerLinkLocked ? 'player' : 'coach'
-  );
-
   // Verrouillage PIN pour l'Espace Coach
   const COACH_PIN = '1472';
   const [isCoachAuthenticated, setIsCoachAuthenticated] = useState(() => {
+    if (isPlayerLinkLocked) return false;
     try {
       return sessionStorage.getItem('fc_bondues_coach_auth') === 'true';
     } catch {
       return false;
     }
   });
+
+  // Par défaut, tout visiteur non authentifié arrive sur le Portail Joueur sécurisé
+  const [viewMode, setViewMode] = useState(() =>
+    !isPlayerLinkLocked && isCoachAuthenticated ? 'coach' : 'player'
+  );
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
 
@@ -587,6 +609,7 @@ export default function App() {
 
   const handleCoachLogout = () => {
     setIsCoachAuthenticated(false);
+    setViewMode('player');
     setPinInput('');
     try {
       sessionStorage.removeItem('fc_bondues_coach_auth');
@@ -1117,11 +1140,12 @@ export default function App() {
     setSelectedClubId('fc-bondues');
     setSelectedCategory('U18 R1');
     setCoachActiveTab('overview');
-    showToast('Données de démonstration FC Bondues U18 R1 réinitialisées.');
+    showToast('Données initiales FC Bondues U18 R1 restaurées.');
   };
 
   const handleCopyPlayerLink = () => {
-    const isVercelApp = window.location.hostname.includes('vercel.app');
+    const isVercelApp =
+      typeof window !== 'undefined' && window.location.hostname.includes('vercel.app');
     const baseUrl = isVercelApp
       ? 'https://fc-bondues-ams-velc.vercel.app/'
       : window.location.origin + window.location.pathname;
@@ -1135,49 +1159,54 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
-      <header className="bg-slate-950 text-white border-b border-emerald-900/60 sticky top-0 z-40 shadow-md">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+      <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-800 flex items-center justify-center shadow-inner border border-emerald-400/30 shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center shadow-inner shrink-0">
                   <Shield className="w-6 h-6 text-white" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold tracking-tight text-base sm:text-lg text-white">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-extrabold tracking-tight text-base sm:text-lg">
                       {currentClub.name}
                     </span>
-                    <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                       {selectedCategory}
                     </span>
-                    {syncStatus === 'connected' ? (
+                    {syncStatus === 'connected' && (
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-300"
-                        title="Base de données Cloud Supabase connectée en temps réel"
+                        title="Synchronisé en temps réel avec Supabase Cloud"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30"
                       >
-                        <Cloud className="w-3 h-3" /> Cloud Sync
+                        <Cloud className="w-3 h-3" />
+                        Cloud Sync
                       </span>
-                    ) : syncStatus === 'syncing' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/20 text-amber-300">
-                        <RefreshCw className="w-3 h-3 animate-spin" /> Sync...
+                    )}
+                    {syncStatus === 'syncing' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                        Sync...
                       </span>
-                    ) : syncStatus === 'error' ? (
-                      <button
-                        type="button"
-                        onClick={handleForceCloudPush}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                        title={syncErrorDetail || 'Erreur Supabase - Cliquer pour réessayer'}
-                      >
-                        <AlertTriangle className="w-3 h-3" /> Erreur Sync
-                      </button>
-                    ) : (
+                    )}
+                    {syncStatus === 'error' && (
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-800 text-slate-400"
-                        title="Mode local actif (variables Supabase absentes sur Vercel)"
+                        title="Erreur de connexion Cloud (sauvegarde locale active)"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30"
                       >
-                        <CloudOff className="w-3 h-3" /> Local
+                        <AlertTriangle className="w-3 h-3" />
+                        Erreur Sync
+                      </span>
+                    )}
+                    {syncStatus === 'local' && (
+                      <span
+                        title="Mode local navigateur"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700"
+                      >
+                        <CloudOff className="w-3 h-3" />
+                        Local
                       </span>
                     )}
                   </div>
@@ -1187,7 +1216,7 @@ export default function App() {
                 </div>
               </div>
 
-              {!isPlayerLinkLocked && (
+              {!isPlayerLinkLocked && isCoachAuthenticated && (
                 <div className="flex lg:hidden bg-slate-900 p-1 rounded-lg border border-slate-800">
                   <button
                     onClick={() => setViewMode('coach')}
@@ -1248,7 +1277,7 @@ export default function App() {
                 </select>
               </div>
 
-              {!isPlayerLinkLocked && (
+              {!isPlayerLinkLocked && isCoachAuthenticated && (
                 <div className="hidden lg:flex bg-slate-900 p-1 rounded-xl border border-slate-800">
                   <button
                     onClick={() => setViewMode('coach')}
@@ -1274,6 +1303,17 @@ export default function App() {
                   </button>
                 </div>
               )}
+
+              {!isPlayerLinkLocked && !isCoachAuthenticated && (
+                <button
+                  onClick={() => setViewMode('coach')}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
+                  title="Accès réservé au staff (Code PIN)"
+                >
+                  <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                  Accès Staff
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1297,6 +1337,7 @@ export default function App() {
             sessions={teamSessions}
             entries={appData.entries}
             isPlayerLinkLocked={isPlayerLinkLocked}
+            isCoachAuthenticated={isCoachAuthenticated}
             onSubmitRpe={handleSaveRpeEntry}
             onSwitchToCoach={() => setViewMode('coach')}
           />
@@ -1401,6 +1442,8 @@ export default function App() {
 // ============================================================================
 // 1. PORTAIL JOUEUR (CHECK-IN POST-SÉANCE / MATCH MOBILE-FIRST)
 // ============================================================================
+const DEVICE_PLAYER_LOCK_KEY = 'fc_bondues_device_player_id';
+
 function PlayerCheckInPortal({
   club,
   category,
@@ -1408,11 +1451,28 @@ function PlayerCheckInPortal({
   sessions,
   entries,
   isPlayerLinkLocked,
+  isCoachAuthenticated,
   onSubmitRpe,
   onSwitchToCoach
 }) {
+  const [lockedPlayerId, setLockedPlayerId] = useState(() => {
+    if (isCoachAuthenticated) return '';
+    try {
+      return localStorage.getItem(DEVICE_PLAYER_LOCK_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+
   const [isNewPlayer, setIsNewPlayer] = useState(false);
-  const [selectedPlayerId, setSelectedPlayerId] = useState('');
+  const [selectedPlayerId, setSelectedPlayerId] = useState(() => {
+    if (isCoachAuthenticated) return '';
+    try {
+      return localStorage.getItem(DEVICE_PLAYER_LOCK_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [position, setPosition] = useState('Milieu');
@@ -1431,6 +1491,19 @@ function PlayerCheckInPortal({
 
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Si l'ID verrouillé n'existe plus dans l'effectif, libérer le verrou
+  useEffect(() => {
+    if (lockedPlayerId && players.length > 0 && !players.some((p) => p.id === lockedPlayerId)) {
+      setLockedPlayerId('');
+      setSelectedPlayerId('');
+      try {
+        localStorage.removeItem(DEVICE_PLAYER_LOCK_KEY);
+      } catch {
+        // Ignorer
+      }
+    }
+  }, [lockedPlayerId, players]);
 
   // Sélectionner automatiquement la séance la plus récente dès que les données Cloud arrivent
   useEffect(() => {
@@ -1514,12 +1587,26 @@ function PlayerCheckInPortal({
       painLevel
     });
 
+    // Verrouiller l'appareil sur ce joueur (sauf si le coach fait une saisie test)
+    if (!isCoachAuthenticated && !isNewPlayer && selectedPlayerId) {
+      setLockedPlayerId(selectedPlayerId);
+      try {
+        localStorage.setItem(DEVICE_PLAYER_LOCK_KEY, selectedPlayerId);
+      } catch {
+        // Ignorer
+      }
+    }
+
     setSubmittedSuccess(true);
   };
 
   const resetForNextPlayer = () => {
     setSubmittedSuccess(false);
-    setSelectedPlayerId('');
+    if (!isCoachAuthenticated && lockedPlayerId) {
+      setSelectedPlayerId(lockedPlayerId);
+    } else {
+      setSelectedPlayerId('');
+    }
     setFirstName('');
     setLastName('');
     setIsNewPlayer(false);
@@ -1567,18 +1654,27 @@ function PlayerCheckInPortal({
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <button
-            onClick={resetForNextPlayer}
-            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition shadow-sm"
-          >
-            Saisir un autre joueur
-          </button>
-          {!isPlayerLinkLocked && (
+          {isCoachAuthenticated ? (
+            <>
+              <button
+                onClick={resetForNextPlayer}
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition shadow-sm"
+              >
+                Saisir un autre joueur
+              </button>
+              <button
+                onClick={onSwitchToCoach}
+                className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-xl transition"
+              >
+                Retour tableau Coach
+              </button>
+            </>
+          ) : (
             <button
-              onClick={onSwitchToCoach}
-              className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 px-4 rounded-xl transition"
+              onClick={resetForNextPlayer}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition shadow-sm"
             >
-              Voir le tableau Coach
+              Modifier ma saisie ou choisir une autre séance
             </button>
           )}
         </div>
@@ -1623,16 +1719,39 @@ function PlayerCheckInPortal({
               </span>
               Identité du Joueur
             </label>
-            <button
-              type="button"
-              onClick={() => setIsNewPlayer(!isNewPlayer)}
-              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline"
-            >
-              {isNewPlayer ? 'Choisir dans la liste' : '+ Nouveau joueur'}
-            </button>
+            {!lockedPlayerId && (
+              <button
+                type="button"
+                onClick={() => setIsNewPlayer(!isNewPlayer)}
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 underline"
+              >
+                {isNewPlayer ? 'Choisir dans la liste' : '+ Nouveau joueur'}
+              </button>
+            )}
           </div>
 
-          {!isNewPlayer ? (
+          {!isCoachAuthenticated && lockedPlayerId ? (
+            (() => {
+              const lockedPlayer = players.find((p) => p.id === lockedPlayerId);
+              return (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <Lock className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div>
+                      <div className="font-extrabold text-slate-900 text-sm sm:text-base">
+                        {lockedPlayer
+                          ? `${lockedPlayer.lastName.toUpperCase()} ${lockedPlayer.firstName} (${lockedPlayer.position})`
+                          : 'Joueur enregistré'}
+                      </div>
+                      <p className="text-[11px] text-emerald-800">
+                        Profil associé à cet appareil pour sécuriser les saisies.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
+          ) : !isNewPlayer ? (
             <div>
               <select
                 value={selectedPlayerId}
@@ -1648,6 +1767,11 @@ function PlayerCheckInPortal({
                     </option>
                   ))}
               </select>
+              {!isCoachAuthenticated && (
+                <p className="text-[11px] text-slate-500 mt-2">
+                  ⚠️ Ton nom sera automatiquement mémorisé sur ton téléphone après ta première validation.
+                </p>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
