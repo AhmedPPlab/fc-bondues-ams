@@ -382,7 +382,11 @@ const getEnvVar = (key) => {
   }
 };
 
-const supabaseUrl = getEnvVar('VITE_SUPABASE_URL').replace(/\/$/, '').trim();
+const rawSupabaseUrl = getEnvVar('VITE_SUPABASE_URL').trim();
+const supabaseUrl = rawSupabaseUrl
+  .replace(/\/rest\/v1\/?.*$/i, '')
+  .replace(/\/+$/, '')
+  .trim();
 const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY').trim();
 const isCloudConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 const CLOUD_ROW_ID = 'fc_bondues_ams_prod';
