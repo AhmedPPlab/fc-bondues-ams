@@ -201,7 +201,20 @@ const INITIAL_DATA = {
   ],
   sessions: [
     {
-      id: 's_2027_01_12',
+      id: 's_2026_12_08',
+      clubId: 'fc-bondues',
+      category: 'U18 R1',
+      weekNumber: 2,
+      dayLabel: 'Mardi 08/12',
+      title: 'Mardi 08/12 - Entraînement',
+      theme: 'Séance terrain (65 min effectives / 90 min · Terrain Obeaux)',
+      type: 'training',
+      date: '2026-12-08',
+      totalDuration: 90,
+      effectiveDuration: 65
+    },
+    {
+      id: 's_2027_01_15',
       clubId: 'fc-bondues',
       category: 'U18 R1',
       weekNumber: 2,
