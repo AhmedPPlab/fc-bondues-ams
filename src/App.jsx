@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Activity,
   Users,
@@ -46,8 +46,14 @@ import {
 } from 'recharts';
 
 // ============================================================================
-// DONNÉES SCIENTIFIQUES : ÉCHELLE CR-10 DE BORG MODIFIÉE PAR FOSTER (SESSION-RPE)
+// CONSTANTES & RÉFÉRENTIEL SCIENTIFIQUE (ÉCHELLE CR-10 DE BORG / FOSTER)
 // ============================================================================
+const STORAGE_KEY = 'fc_bondues_ams_v2_excel';
+const DEVICE_PLAYER_LOCK_KEY = 'fc_bondues_device_player_id';
+const COACH_AUTH_SESSION_KEY = 'fc_bondues_coach_auth';
+const CLOUD_ROW_ID = 'fc_bondues_ams_prod';
+const COACH_PIN = '1472';
+
 const BORG_CR10_SCALE = [
   {
     value: 0,
@@ -153,7 +159,7 @@ const ANATOMICAL_ZONES = [
 ];
 
 // ============================================================================
-// DONNÉES INITIALES EXACTES : FC BONDUES - U18 R1 (ISSUES DU CLASSEUR EXCEL)
+// DONNÉES INITIALES : EFFECTIF & SÉANCES FC BONDUES U18 R1
 // ============================================================================
 const INITIAL_DATA = {
   clubs: [
@@ -162,14 +168,7 @@ const INITIAL_DATA = {
       name: 'FC Bondues',
       city: 'Bondues (Hauts-de-France)',
       primaryColor: '#047857',
-      categories: ['U18 R1', 'U17 R1', 'U16 R1', 'Seniors R1']
-    },
-    {
-      id: 'club-demo-2',
-      name: 'Club Amateur Partenaire (Démo)',
-      city: 'Hauts-de-France',
-      primaryColor: '#0f766e',
-      categories: ['U18 R2', 'Seniors R2']
+      categories: ['U18 R1']
     }
   ],
   players: [
@@ -268,7 +267,7 @@ const INITIAL_DATA = {
     }
   ],
   entries: [
-    // SÉANCE 1 : Mardi 01/09 (Durée effective : 55 min)
+    // SÉANCE 1 : Mardi 01/09 (55 min)
     { id: 'e_1_1', sessionId: 's_01_09', playerId: 'p_1', rpe: 1, duration: 55, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '01/09 20:45' },
     { id: 'e_1_2', sessionId: 's_01_09', playerId: 'p_2', rpe: 2, duration: 55, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '01/09 20:46' },
     { id: 'e_1_3', sessionId: 's_01_09', playerId: 'p_3', rpe: 1, duration: 55, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '01/09 20:47' },
@@ -291,7 +290,7 @@ const INITIAL_DATA = {
     { id: 'e_1_25', sessionId: 's_01_09', playerId: 'p_25', rpe: 5, duration: 55, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '01/09 21:04' },
     { id: 'e_1_26', sessionId: 's_01_09', playerId: 'p_26', rpe: 5, duration: 55, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '01/09 21:05' },
 
-    // SÉANCE 2 : Vendredi 04/09 (Durée effective : 63 min)
+    // SÉANCE 2 : Vendredi 04/09 (63 min)
     { id: 'e_2_2', sessionId: 's_04_09', playerId: 'p_2', rpe: 3, duration: 63, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '04/09 20:40' },
     { id: 'e_2_4', sessionId: 's_04_09', playerId: 'p_4', rpe: 5, duration: 63, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '04/09 20:41' },
     { id: 'e_2_5', sessionId: 's_04_09', playerId: 'p_5', rpe: 6, duration: 63, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '04/09 20:42' },
@@ -313,7 +312,7 @@ const INITIAL_DATA = {
     { id: 'e_2_25', sessionId: 's_04_09', playerId: 'p_25', rpe: 4, duration: 63, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '04/09 20:58' },
     { id: 'e_2_26', sessionId: 's_04_09', playerId: 'p_26', rpe: 3, duration: 63, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '04/09 20:59' },
 
-    // SÉANCE 3 : Dimanche 06/09 - Match (Temps de jeu individuel & RPE)
+    // SÉANCE 3 : Dimanche 06/09 - Match (Temps de jeu individuel)
     { id: 'e_3_2', sessionId: 's_06_09', playerId: 'p_2', rpe: 6, duration: 90, isCustomDuration: true, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '06/09 17:15' },
     { id: 'e_3_4', sessionId: 's_06_09', playerId: 'p_4', rpe: 8, duration: 90, isCustomDuration: true, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '06/09 17:16' },
     { id: 'e_3_7', sessionId: 's_06_09', playerId: 'p_7', rpe: 2, duration: 20, isCustomDuration: true, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '06/09 17:17' },
@@ -329,7 +328,7 @@ const INITIAL_DATA = {
     { id: 'e_3_25', sessionId: 's_06_09', playerId: 'p_25', rpe: 6, duration: 70, isCustomDuration: true, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '06/09 17:27' },
     { id: 'e_3_26', sessionId: 's_06_09', playerId: 'p_26', rpe: 6, duration: 90, isCustomDuration: true, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '06/09 17:28' },
 
-    // SÉANCE 4 : Vendredi 11/09 (Durée effective : 73 min)
+    // SÉANCE 4 : Vendredi 11/09 (73 min)
     { id: 'e_4_2', sessionId: 's_11_09', playerId: 'p_2', rpe: 4, duration: 73, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '11/09 20:45' },
     { id: 'e_4_4', sessionId: 's_11_09', playerId: 'p_4', rpe: 7, duration: 73, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '11/09 20:46' },
     { id: 'e_4_5', sessionId: 's_11_09', playerId: 'p_5', rpe: 6, duration: 73, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '11/09 20:47' },
@@ -350,7 +349,7 @@ const INITIAL_DATA = {
     { id: 'e_4_24', sessionId: 's_11_09', playerId: 'p_24', rpe: 4, duration: 73, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '11/09 21:02' },
     { id: 'e_4_26', sessionId: 's_11_09', playerId: 'p_26', rpe: 5, duration: 73, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '11/09 21:03' },
 
-    // SÉANCE 5 : Mardi 15/09 (Durée effective : 70 min)
+    // SÉANCE 5 : Mardi 15/09 (70 min)
     { id: 'e_5_2', sessionId: 's_15_09', playerId: 'p_2', rpe: 3, duration: 70, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '15/09 20:45' },
     { id: 'e_5_3', sessionId: 's_15_09', playerId: 'p_3', rpe: 3, duration: 70, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '15/09 20:46' },
     { id: 'e_5_4', sessionId: 's_15_09', playerId: 'p_4', rpe: 7, duration: 70, isCustomDuration: false, painStatus: 'ras', painZone: '', painLevel: 0, timestamp: '15/09 20:47' },
@@ -369,12 +368,10 @@ const INITIAL_DATA = {
   injuries: []
 };
 
-const STORAGE_KEY = 'fc_bondues_ams_v2_excel';
-
 // ============================================================================
-// CONNEXION BASE DE DONNÉES CLOUD (SUPABASE REST API) AVEC FALLBACK LOCAL
+// COUCHE D'ACCÈS CLOUD SUPABASE (REST API) AVEC FALLBACK LOCALSTORAGE
 // ============================================================================
-const getEnvVar = (key) => {
+const readEnvVar = (key) => {
   try {
     return (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) || '';
   } catch {
@@ -382,17 +379,15 @@ const getEnvVar = (key) => {
   }
 };
 
-const rawSupabaseUrl = getEnvVar('VITE_SUPABASE_URL').trim();
-const supabaseUrl = rawSupabaseUrl
+const supabaseUrl = readEnvVar('VITE_SUPABASE_URL')
+  .trim()
   .replace(/\/rest\/v1\/?.*$/i, '')
-  .replace(/\/+$/, '')
-  .trim();
-const supabaseAnonKey = getEnvVar('VITE_SUPABASE_ANON_KEY').trim();
+  .replace(/\/+$/, '');
+const supabaseAnonKey = readEnvVar('VITE_SUPABASE_ANON_KEY').trim();
 const isCloudConfigured = Boolean(supabaseUrl && supabaseAnonKey);
-const CLOUD_ROW_ID = 'fc_bondues_ams_prod';
 
 const cloudFetchRow = async () => {
-  const res = await fetch(
+  const response = await fetch(
     `${supabaseUrl}/rest/v1/ams_state?id=eq.${encodeURIComponent(CLOUD_ROW_ID)}&select=data,updated_at`,
     {
       headers: {
@@ -402,16 +397,16 @@ const cloudFetchRow = async () => {
       }
     }
   );
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status} ${errText}`);
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`HTTP ${response.status} ${errText}`);
   }
-  const rows = await res.json();
-  return rows && rows.length > 0 ? rows[0] : null;
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
 };
 
 const cloudUpsertRow = async (payloadData) => {
-  const res = await fetch(`${supabaseUrl}/rest/v1/ams_state`, {
+  const response = await fetch(`${supabaseUrl}/rest/v1/ams_state`, {
     method: 'POST',
     headers: {
       apikey: supabaseAnonKey,
@@ -425,48 +420,47 @@ const cloudUpsertRow = async (payloadData) => {
       updated_at: new Date().toISOString()
     })
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`HTTP ${res.status} ${errText}`);
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`HTTP ${response.status} ${errText}`);
   }
 };
 
 // ============================================================================
-// COMPOSANT PRINCIPAL : APPLICATION AMS
+// COMPOSANT RACINE : GESTION D'ÉTAT, SYNCHRONISATION CLOUD & NAVIGATION
 // ============================================================================
 export default function App() {
   const [appData, setAppData] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (e) {
-      console.error('Erreur lecture localStorage:', e);
+      if (saved) return JSON.parse(saved);
+    } catch (error) {
+      console.error('Erreur lecture localStorage:', error);
     }
     return INITIAL_DATA;
   });
 
   const [syncStatus, setSyncStatus] = useState(isCloudConfigured ? 'syncing' : 'local');
   const [syncErrorDetail, setSyncErrorDetail] = useState('');
-  const isRemoteUpdateRef = React.useRef(false);
-  const isPushingRef = React.useRef(false);
-  const lastRemoteUpdatedAtRef = React.useRef('');
+  const isRemoteUpdateRef = useRef(false);
+  const isPushingRef = useRef(false);
+  const lastRemoteUpdatedAtRef = useRef('');
 
+  const [toast, setToast] = useState(null);
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  // Synchronisation descendante initiale et polling toutes les 5 secondes
   useEffect(() => {
     if (!isCloudConfigured) return;
-
     let isMounted = true;
 
     const loadFromCloud = async (isInitial = false) => {
-      // Ne jamais écraser l'état local pendant qu'une sauvegarde vers Supabase est en cours
       if (isPushingRef.current && !isInitial) return;
-
       try {
-        if (isInitial) setSyncStatus('syncing');
         const row = await cloudFetchRow();
-
-        if (isPushingRef.current && !isInitial) return;
 
         if (row && row.data && isMounted) {
           if (row.updated_at !== lastRemoteUpdatedAtRef.current) {
@@ -484,6 +478,7 @@ export default function App() {
           }
           isPushingRef.current = false;
         }
+
         if (isMounted) {
           setSyncStatus('connected');
           setSyncErrorDetail('');
@@ -499,10 +494,7 @@ export default function App() {
     };
 
     loadFromCloud(true);
-
-    const intervalId = setInterval(() => {
-      loadFromCloud(false);
-    }, 5000);
+    const intervalId = setInterval(() => loadFromCloud(false), 5000);
 
     return () => {
       isMounted = false;
@@ -510,11 +502,12 @@ export default function App() {
     };
   }, []);
 
+  // Sauvegarde locale immédiate + synchronisation ascendante vers Supabase
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-    } catch (e) {
-      console.error('Erreur sauvegarde localStorage:', e);
+    } catch (error) {
+      console.error('Erreur sauvegarde localStorage:', error);
     }
 
     if (!isCloudConfigured) return;
@@ -527,7 +520,25 @@ export default function App() {
       isPushingRef.current = true;
       try {
         setSyncStatus('syncing');
-        await cloudUpsertRow(appData);
+        // Lecture-Fusion atomique avant écriture pour éviter d'écraser une saisie simultanée de 2 joueurs
+        const latestRow = await cloudFetchRow();
+        let dataToSave = appData;
+        if (latestRow && latestRow.data) {
+          const remoteEntries = Array.isArray(latestRow.data.entries) ? latestRow.data.entries : [];
+          const localEntriesMap = new Map(appData.entries.map((e) => [`${e.sessionId}__${e.playerId}`, e]));
+          const mergedEntries = [...appData.entries];
+          remoteEntries.forEach((re) => {
+            const key = `${re.sessionId}__${re.playerId}`;
+            if (!localEntriesMap.has(key)) {
+              mergedEntries.push(re);
+            }
+          });
+          dataToSave = {
+            ...appData,
+            entries: mergedEntries
+          };
+        }
+        await cloudUpsertRow(dataToSave);
         const freshRow = await cloudFetchRow();
         if (freshRow?.updated_at) {
           lastRemoteUpdatedAtRef.current = freshRow.updated_at;
@@ -564,27 +575,24 @@ export default function App() {
     }
   };
 
+  // Sélection club / catégorie & contrôle d'accès
   const [selectedClubId, setSelectedClubId] = useState('fc-bondues');
   const [selectedCategory, setSelectedCategory] = useState('U18 R1');
 
   const isPlayerLinkLocked = useMemo(() => {
     if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('mode') === 'joueur';
+    return new URLSearchParams(window.location.search).get('mode') === 'joueur';
   }, []);
 
-  // Verrouillage PIN pour l'Espace Coach
-  const COACH_PIN = '1472';
   const [isCoachAuthenticated, setIsCoachAuthenticated] = useState(() => {
     if (isPlayerLinkLocked) return false;
     try {
-      return sessionStorage.getItem('fc_bondues_coach_auth') === 'true';
+      return sessionStorage.getItem(COACH_AUTH_SESSION_KEY) === 'true';
     } catch {
       return false;
     }
   });
 
-  // Par défaut, tout visiteur non authentifié arrive sur le Portail Joueur sécurisé
   const [viewMode, setViewMode] = useState(() =>
     !isPlayerLinkLocked && isCoachAuthenticated ? 'coach' : 'player'
   );
@@ -597,7 +605,7 @@ export default function App() {
       setIsCoachAuthenticated(true);
       setPinError(false);
       try {
-        sessionStorage.setItem('fc_bondues_coach_auth', 'true');
+        sessionStorage.setItem(COACH_AUTH_SESSION_KEY, 'true');
       } catch {
         // Ignorer si sessionStorage indisponible
       }
@@ -612,21 +620,16 @@ export default function App() {
     setViewMode('player');
     setPinInput('');
     try {
-      sessionStorage.removeItem('fc_bondues_coach_auth');
+      sessionStorage.removeItem(COACH_AUTH_SESSION_KEY);
     } catch {
       // Ignorer
     }
   };
 
+  // Onglets & filtres temporels du tableau de bord Coach
   const [coachActiveTab, setCoachActiveTab] = useState('overview');
   const [overviewGranularity, setOverviewGranularity] = useState('week');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState('all');
-
-  const [toast, setToast] = useState(null);
-  const showToast = (message, type = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const currentClub = useMemo(
     () => appData.clubs.find((c) => c.id === selectedClubId) || appData.clubs[0],
@@ -663,6 +666,7 @@ export default function App() {
     [appData.injuries, selectedClubId, selectedCategory]
   );
 
+  // Calcul des semaines et mois disponibles pour l'analyse de charge
   const periodOptions = useMemo(() => {
     const monthsFormatter = new Intl.DateTimeFormat('fr-FR', {
       month: 'long',
@@ -675,21 +679,18 @@ export default function App() {
       const day = dt.getDay();
       const diff = day === 0 ? -6 : 1 - day;
       dt.setDate(dt.getDate() + diff);
-      const yyyy = dt.getFullYear();
-      const mm = String(dt.getMonth() + 1).padStart(2, '0');
-      const dd = String(dt.getDate()).padStart(2, '0');
-      return `${yyyy}-${mm}-${dd}`;
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(
+        dt.getDate()
+      ).padStart(2, '0')}`;
     };
 
     const formatWeekRange = (mondayStr) => {
       const [y, m, d] = mondayStr.split('-').map(Number);
       const mon = new Date(y, m - 1, d);
       const sun = new Date(y, m - 1, d + 6);
-      const f = (dt) =>
-        `${String(dt.getDate()).padStart(2, '0')}/${String(
-          dt.getMonth() + 1
-        ).padStart(2, '0')}`;
-      return `Semaine du ${f(mon)} au ${f(sun)}`;
+      const fmt = (dt) =>
+        `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      return `Semaine du ${fmt(mon)} au ${fmt(sun)}`;
     };
 
     const weeksMap = new Map();
@@ -714,9 +715,12 @@ export default function App() {
       }
     });
 
+    const weeks = Array.from(weeksMap.values());
+    const months = Array.from(monthsMap.values());
+
     return {
-      weeks: Array.from(weeksMap.values()),
-      months: Array.from(monthsMap.values()),
+      weeks,
+      months,
       getMondayKey
     };
   }, [teamSessions]);
@@ -731,7 +735,8 @@ export default function App() {
     if (overviewGranularity === 'all') {
       setSelectedPeriodKey('all');
     } else if (list.length > 0 && !list.some((item) => item.key === selectedPeriodKey)) {
-      setSelectedPeriodKey(list[0].key);
+      // Sélectionner par défaut la semaine ou le mois le plus récent
+      setSelectedPeriodKey(list[list.length - 1].key);
     }
   }, [overviewGranularity, periodOptions, selectedPeriodKey]);
 
@@ -744,18 +749,16 @@ export default function App() {
         (s) => s.date && periodOptions.getMondayKey(s.date) === selectedPeriodKey
       );
     }
-    return teamSessions.filter(
-      (s) => s.date && s.date.startsWith(selectedPeriodKey)
-    );
+    return teamSessions.filter((s) => s.date && s.date.startsWith(selectedPeriodKey));
   }, [teamSessions, overviewGranularity, selectedPeriodKey, periodOptions]);
 
   const activePeriodLabel = useMemo(() => {
     if (overviewGranularity === 'all') return 'Toutes les séances enregistrées';
-    const list =
-      overviewGranularity === 'week' ? periodOptions.weeks : periodOptions.months;
+    const list = overviewGranularity === 'week' ? periodOptions.weeks : periodOptions.months;
     return list.find((item) => item.key === selectedPeriodKey)?.label || '';
   }, [overviewGranularity, selectedPeriodKey, periodOptions]);
 
+  // Calcul des métriques scientifiques de Foster (CW, Monotonie, Contrainte, ACWR)
   const playerMetrics = useMemo(() => {
     const activeSessions =
       filteredOverviewSessions.length > 0 ? filteredOverviewSessions : teamSessions;
@@ -773,6 +776,7 @@ export default function App() {
           dayLabel: session.dayLabel,
           title: session.title,
           type: session.type,
+          date: session.date,
           entry,
           load
         };
@@ -786,8 +790,7 @@ export default function App() {
       const completedSessions = playerEntries.filter((item) => item.entry).length;
 
       const baseChronic = player.chronicLoadAvg || 1100;
-      const periodChronic =
-        overviewGranularity === 'month' ? baseChronic * 4 : baseChronic;
+      const periodChronic = overviewGranularity === 'month' ? baseChronic * 4 : baseChronic;
       const acwr = periodChronic > 0 ? +(periodLoad / periodChronic).toFixed(2) : 0;
 
       const dailyLoads = Array.from({ length: daysCount }, (_, idx) =>
@@ -805,7 +808,11 @@ export default function App() {
         (inj) => inj.playerId === player.id && inj.status !== 'Disponible'
       );
 
-      const latestPainEntry = [...playerEntries]
+      // Trier chronologiquement avant de chercher le dernier retour physique
+      const chronologicalEntries = [...playerEntries].sort((a, b) =>
+        (a.date || '').localeCompare(b.date || '')
+      );
+      const latestPainEntry = [...chronologicalEntries]
         .reverse()
         .find((pe) => pe.entry && pe.entry.painStatus !== 'ras');
 
@@ -842,8 +849,7 @@ export default function App() {
     const avgWeeklyLoad =
       activePlayers.length > 0
         ? Math.round(
-            activePlayers.reduce((sum, p) => sum + p.totalWeeklyLoad, 0) /
-              activePlayers.length
+            activePlayers.reduce((sum, p) => sum + p.totalWeeklyLoad, 0) / activePlayers.length
           )
         : 0;
 
@@ -878,6 +884,7 @@ export default function App() {
     teamInjuries
   ]);
 
+  // Handlers CRUD (Saisies RPE, Séances, Joueurs, Infirmerie)
   const handleSaveRpeEntry = ({
     sessionId,
     playerId,
@@ -891,10 +898,10 @@ export default function App() {
   }) => {
     setAppData((prev) => {
       let targetPlayerId = playerId;
-      let updatedPlayers = [...prev.players];
+      const updatedPlayers = [...prev.players];
 
       if (!targetPlayerId && newPlayerInfo) {
-        targetPlayerId = 'p_' + Date.now();
+        targetPlayerId = `p_${Date.now()}`;
         updatedPlayers.push({
           id: targetPlayerId,
           clubId: selectedClubId,
@@ -918,7 +925,7 @@ export default function App() {
       );
 
       const newEntryObj = {
-        id: existingIdx >= 0 ? prev.entries[existingIdx].id : 'e_' + Date.now(),
+        id: existingIdx >= 0 ? prev.entries[existingIdx].id : `e_${Date.now()}`,
         sessionId,
         playerId: targetPlayerId,
         rpe: Number(rpe),
@@ -935,7 +942,7 @@ export default function App() {
           ? prev.entries.map((e, i) => (i === existingIdx ? newEntryObj : e))
           : [...prev.entries, newEntryObj];
 
-      let updatedInjuries = [...prev.injuries];
+      const updatedInjuries = [...prev.injuries];
       if (painStatus === 'blessure' || painStatus === 'gene') {
         const alreadyOpen = updatedInjuries.find(
           (inj) =>
@@ -945,7 +952,7 @@ export default function App() {
         );
         if (!alreadyOpen) {
           updatedInjuries.unshift({
-            id: 'inj_' + Date.now(),
+            id: `inj_${Date.now()}`,
             clubId: selectedClubId,
             category: selectedCategory,
             playerId: targetPlayerId,
@@ -972,10 +979,7 @@ export default function App() {
       };
     });
 
-    showToast(
-      `Check-in enregistré ! Charge calculée : ${rpe * duration} UA`,
-      'success'
-    );
+    showToast(`Check-in enregistré ! Charge calculée : ${rpe * duration} UA`, 'success');
   };
 
   const handleUpdateSession = (sessionId, updates, applyToAllEntries = false) => {
@@ -1026,7 +1030,7 @@ export default function App() {
   };
 
   const handleCreateSession = (newSession) => {
-    const id = 's_' + Date.now();
+    const id = `s_${Date.now()}`;
     setAppData((prev) => ({
       ...prev,
       sessions: [
@@ -1047,7 +1051,7 @@ export default function App() {
   const handleAddClubOrCategory = ({ clubName, categoryName, isNewClub }) => {
     setAppData((prev) => {
       if (isNewClub && clubName.trim()) {
-        const newClubId = 'club-' + Date.now();
+        const newClubId = `club-${Date.now()}`;
         const cat = categoryName.trim() || 'U18 R1';
         setSelectedClubId(newClubId);
         setSelectedCategory(cat);
@@ -1086,7 +1090,7 @@ export default function App() {
         ...prev.players,
         {
           ...playerObj,
-          id: 'p_' + Date.now(),
+          id: `p_${Date.now()}`,
           clubId: selectedClubId,
           category: selectedCategory,
           number: playerObj.number || prev.players.length + 1,
@@ -1101,9 +1105,7 @@ export default function App() {
   const handleUpdatePlayer = (playerId, updates) => {
     setAppData((prev) => ({
       ...prev,
-      players: prev.players.map((p) =>
-        p.id === playerId ? { ...p, ...updates } : p
-      )
+      players: prev.players.map((p) => (p.id === playerId ? { ...p, ...updates } : p))
     }));
     showToast('Fiche joueur mise à jour.');
   };
@@ -1245,37 +1247,41 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
-                <Building2 className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
-                <select
-                  aria-label="Sélectionner un club"
-                  value={selectedClubId}
-                  onChange={(e) => setSelectedClubId(e.target.value)}
-                  className="bg-transparent text-white font-medium focus:outline-none cursor-pointer pr-1"
-                >
-                  {appData.clubs.map((club) => (
-                    <option key={club.id} value={club.id} className="bg-slate-900 text-white">
-                      {club.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {!isPlayerLinkLocked && (
+                <>
+                  <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
+                    <Building2 className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
+                    <select
+                      aria-label="Sélectionner un club"
+                      value={selectedClubId}
+                      onChange={(e) => setSelectedClubId(e.target.value)}
+                      className="bg-transparent text-white font-medium focus:outline-none cursor-pointer pr-1"
+                    >
+                      {appData.clubs.map((club) => (
+                        <option key={club.id} value={club.id} className="bg-slate-900 text-white">
+                          {club.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
-                <Users className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
-                <select
-                  aria-label="Sélectionner une catégorie"
-                  value={selectedCategory}
-                  onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="bg-transparent text-white font-medium focus:outline-none cursor-pointer pr-1"
-                >
-                  {currentClub.categories.map((cat) => (
-                    <option key={cat} value={cat} className="bg-slate-900 text-white">
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm">
+                    <Users className="w-4 h-4 text-emerald-400 mr-2 shrink-0" />
+                    <select
+                      aria-label="Sélectionner une catégorie"
+                      value={selectedCategory}
+                      onChange={(e) => setSelectedCategory(e.target.value)}
+                      className="bg-transparent text-white font-medium focus:outline-none cursor-pointer pr-1"
+                    >
+                      {currentClub.categories.map((cat) => (
+                        <option key={cat} value={cat} className="bg-slate-900 text-white">
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
 
               {!isPlayerLinkLocked && isCoachAuthenticated && (
                 <div className="hidden lg:flex bg-slate-900 p-1 rounded-xl border border-slate-800">
@@ -1336,7 +1342,6 @@ export default function App() {
             players={teamPlayers}
             sessions={teamSessions}
             entries={appData.entries}
-            isPlayerLinkLocked={isPlayerLinkLocked}
             isCoachAuthenticated={isCoachAuthenticated}
             onSubmitRpe={handleSaveRpeEntry}
             onSwitchToCoach={() => setViewMode('coach')}
@@ -1430,7 +1435,10 @@ export default function App() {
 
       <footer className="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
         <p>
-          <strong>{currentClub.name} ({selectedCategory})</strong> — Suivi de la charge interne selon la méthode{' '}
+          <strong>
+            {currentClub.name} ({selectedCategory})
+          </strong>{' '}
+          — Suivi de la charge interne selon la méthode{' '}
           <span className="text-slate-700 font-medium">Session-RPE de Foster (2001)</span> &amp;{' '}
           <span className="text-slate-700 font-medium">Échelle CR-10 de Borg</span>. Charge (UA) = RPE × Temps effectif (min).
         </p>
@@ -1442,15 +1450,12 @@ export default function App() {
 // ============================================================================
 // 1. PORTAIL JOUEUR (CHECK-IN POST-SÉANCE / MATCH MOBILE-FIRST)
 // ============================================================================
-const DEVICE_PLAYER_LOCK_KEY = 'fc_bondues_device_player_id';
-
 function PlayerCheckInPortal({
   club,
   category,
   players,
   sessions,
   entries,
-  isPlayerLinkLocked,
   isCoachAuthenticated,
   onSubmitRpe,
   onSwitchToCoach
@@ -1492,7 +1497,6 @@ function PlayerCheckInPortal({
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Si l'ID verrouillé n'existe plus dans l'effectif, libérer le verrou
   useEffect(() => {
     if (lockedPlayerId && players.length > 0 && !players.some((p) => p.id === lockedPlayerId)) {
       setLockedPlayerId('');
@@ -1505,7 +1509,6 @@ function PlayerCheckInPortal({
     }
   }, [lockedPlayerId, players]);
 
-  // Sélectionner automatiquement la séance la plus récente dès que les données Cloud arrivent
   useEffect(() => {
     if (sessions.length > 0) {
       const stillExists = sessions.some((s) => s.id === selectedSessionId);
@@ -1587,7 +1590,6 @@ function PlayerCheckInPortal({
       painLevel
     });
 
-    // Verrouiller l'appareil sur ce joueur (sauf si le coach fait une saisie test)
     if (!isCoachAuthenticated && !isNewPlayer && selectedPlayerId) {
       setLockedPlayerId(selectedPlayerId);
       try {
@@ -1641,7 +1643,9 @@ function PlayerCheckInPortal({
           </div>
           <div className="flex justify-between text-sm">
             <span className="text-slate-500">
-              {activeSession?.type === 'match' ? 'Temps de jeu effectif :' : 'Temps effectif séance :'}
+              {activeSession?.type === 'match'
+                ? 'Temps de jeu effectif :'
+                : 'Temps effectif séance :'}
             </span>
             <span className="font-bold text-slate-900">{duration} min</span>
           </div>
@@ -1876,7 +1880,9 @@ function PlayerCheckInPortal({
                       ? 'Indique exactement le nombre de minutes jouées lors du match (ex: 90, 75, 45, 20).'
                       : isCustomDuration
                       ? `Durée standard de la séance : ${activeSession.effectiveDuration} min. Saisis ton temps réel uniquement en cas d'exception.`
-                      : `Séance de ${activeSession.totalDuration || 90} min totales → ${activeSession.effectiveDuration} min de travail effectif mesurées par le coach.`}
+                      : `Séance de ${activeSession.totalDuration || 90} min totales → ${
+                          activeSession.effectiveDuration
+                        } min de travail effectif mesurées par le coach.`}
                   </p>
                 </div>
 
@@ -1939,7 +1945,9 @@ function PlayerCheckInPortal({
                   type="button"
                   onClick={() => setRpe(item.value)}
                   className={`w-full p-3 rounded-xl border-2 transition-all flex items-center justify-between text-left ${
-                    isSelected ? item.activeColor + ' shadow-md scale-[1.01]' : item.color + ' hover:opacity-90'
+                    isSelected
+                      ? `${item.activeColor} shadow-md scale-[1.01]`
+                      : `${item.color} hover:opacity-90`
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
@@ -2076,7 +2084,7 @@ function PlayerCheckInPortal({
 }
 
 // ============================================================================
-// 2. ESPACE COACH / STAFF (VUE D'ENSEMBLE + ONGLETS PAR SÉANCE + INFIRMERIE)
+// 2. ESPACE COACH / STAFF (NAVIGATION & VUES ANALYTIQUES)
 // ============================================================================
 function CoachDashboard({
   club,
@@ -2123,7 +2131,11 @@ function CoachDashboard({
       'Nom',
       'Prénom',
       'Poste',
-      ...sessions.flatMap((s) => [`${s.dayLabel} (min)`, `${s.dayLabel} RPE`, `${s.dayLabel} CW (u.a.)`]),
+      ...sessions.flatMap((s) => [
+        `${s.dayLabel} (min)`,
+        `${s.dayLabel} RPE`,
+        `${s.dayLabel} CW (u.a.)`
+      ]),
       'CW Totale Période (u.a.)',
       'CW Moy/Jour (u.a.)',
       'Écart-type (STDEV)',
@@ -2166,7 +2178,10 @@ function CoachDashboard({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `Suivi_RPE_${club.name.replace(/\s+/g, '_')}_${category.replace(/\s+/g, '_')}.csv`);
+    link.setAttribute(
+      'download',
+      `Suivi_RPE_${club.name.replace(/\s+/g, '_')}_${category.replace(/\s+/g, '_')}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -2187,7 +2202,10 @@ function CoachDashboard({
               <p className="text-amber-800 mt-0.5">
                 {syncStatus === 'local'
                   ? 'Tant que le badge Cloud Sync n’est pas vert, les nouvelles séances créées sur cet appareil ne s’affichent pas sur le téléphone des joueurs. Vérifie VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans Vercel puis fais Redeploy.'
-                  : `Détail : ${syncErrorDetail || 'Vérifie dans Supabase → Table Editor → ams_state que RLS est désactivé (Disable RLS).'}`}
+                  : `Détail : ${
+                      syncErrorDetail ||
+                      'Vérifie dans Supabase → Table Editor → ams_state que RLS est désactivé (Disable RLS).'
+                    }`}
               </p>
             </div>
           </div>
@@ -2203,11 +2221,9 @@ function CoachDashboard({
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
-              Tableau de Bord Staff — {club.name} ({category})
-            </h1>
-          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
+            Tableau de Bord Staff — {club.name} ({category})
+          </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Contrôle total Coach : paramètres de séances, temps effectif, RPE Borg CR-10, CW (u.a.), Monotonie &amp; ACWR.
           </p>
@@ -2320,9 +2336,7 @@ function CoachDashboard({
           }`}
         >
           <HeartPulse
-            className={`w-4 h-4 ${
-              activeTab === 'medical' ? 'text-rose-200' : 'text-rose-600'
-            }`}
+            className={`w-4 h-4 ${activeTab === 'medical' ? 'text-rose-200' : 'text-rose-600'}`}
           />
           Infirmerie ({injuries.filter((i) => i.status !== 'Disponible').length})
         </button>
@@ -2342,11 +2356,7 @@ function CoachDashboard({
 
       {activeTab === 'overview' && (
         <WeeklyOverviewTab
-          sessions={
-            filteredOverviewSessions.length > 0
-              ? filteredOverviewSessions
-              : sessions
-          }
+          sessions={filteredOverviewSessions.length > 0 ? filteredOverviewSessions : sessions}
           playerMetrics={playerMetrics}
           teamSummary={teamSummary}
           overviewGranularity={overviewGranularity}
@@ -2459,9 +2469,7 @@ function WeeklyOverviewTab({
             <span className="text-xs font-extrabold uppercase tracking-wide text-slate-500 block">
               Période d’analyse de charge
             </span>
-            <span className="text-sm font-extrabold text-slate-900">
-              {activePeriodLabel}
-            </span>
+            <span className="text-sm font-extrabold text-slate-900">{activePeriodLabel}</span>
           </div>
         </div>
 
@@ -2535,9 +2543,7 @@ function WeeklyOverviewTab({
             {teamSummary.avgWeeklyLoad}{' '}
             <span className="text-sm font-bold text-slate-400">u.a.</span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {activePeriodLabel}
-          </p>
+          <p className="text-xs text-slate-500 mt-1">{activePeriodLabel}</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -2549,7 +2555,8 @@ function WeeklyOverviewTab({
             {teamSummary.responseRate}%
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            {teamSummary.totalActualResponses} / {teamSummary.totalPossibleResponses} retours sur {teamSummary.activeSessionsCount} séance(s)
+            {teamSummary.totalActualResponses} / {teamSummary.totalPossibleResponses} retours sur{' '}
+            {teamSummary.activeSessionsCount} séance(s)
           </p>
         </div>
 
@@ -2562,9 +2569,7 @@ function WeeklyOverviewTab({
             {teamSummary.vigilanceCount}{' '}
             <span className="text-sm font-bold text-slate-400">joueurs</span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Ratio ACWR &gt; 1.35 ou douleur signalée
-          </p>
+          <p className="text-xs text-slate-500 mt-1">Ratio ACWR &gt; 1.35 ou douleur signalée</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -2591,17 +2596,13 @@ function WeeklyOverviewTab({
           const avgRpe =
             sEntries.length > 0
               ? (
-                  sEntries.reduce((sum, item) => sum + item.entry.rpe, 0) /
-                  sEntries.length
+                  sEntries.reduce((sum, item) => sum + item.entry.rpe, 0) / sEntries.length
                 ).toFixed(1)
               : '-';
 
           const avgLoad =
             sEntries.length > 0
-              ? Math.round(
-                  sEntries.reduce((sum, item) => sum + item.load, 0) /
-                    sEntries.length
-                )
+              ? Math.round(sEntries.reduce((sum, item) => sum + item.load, 0) / sEntries.length)
               : 0;
 
           const totalDur = session.totalDuration || 90;
@@ -2628,9 +2629,7 @@ function WeeklyOverviewTab({
                 </span>
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition" />
               </div>
-              <h3 className="font-extrabold text-base text-slate-900">
-                {session.title}
-              </h3>
+              <h3 className="font-extrabold text-base text-slate-900">{session.title}</h3>
               <p className="text-xs text-slate-500 mb-3">{session.theme}</p>
 
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center">
@@ -2642,15 +2641,11 @@ function WeeklyOverviewTab({
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400 font-semibold">RPE Moyen</div>
-                  <div className="text-sm font-extrabold text-emerald-700">
-                    {avgRpe} / 10
-                  </div>
+                  <div className="text-sm font-extrabold text-emerald-700">{avgRpe} / 10</div>
                 </div>
                 <div>
                   <div className="text-[11px] text-slate-400 font-semibold">CW Moy.</div>
-                  <div className="text-sm font-extrabold text-slate-900">
-                    {avgLoad} u.a.
-                  </div>
+                  <div className="text-sm font-extrabold text-slate-900">{avgLoad} u.a.</div>
                 </div>
               </div>
             </div>
@@ -2665,7 +2660,8 @@ function WeeklyOverviewTab({
               Répartition de la Charge Interne par Joueur (Unités Arbitraires)
             </h2>
             <p className="text-xs text-slate-500">
-              Cumul des séances d’entraînement et matchs — Repère vigilance élevée à {referenceThreshold} u.a.
+              Cumul des séances d’entraînement et matchs — Repère vigilance élevée à{' '}
+              {referenceThreshold} u.a.
             </p>
           </div>
           <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-full self-start">
@@ -2713,9 +2709,7 @@ function WeeklyOverviewTab({
                   dataKey={s.dayLabel}
                   stackId="a"
                   fill={sessionColors[idx % sessionColors.length]}
-                  radius={
-                    idx === sessions.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]
-                  }
+                  radius={idx === sessions.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
                 />
               ))}
             </BarChart>
@@ -2724,22 +2718,24 @@ function WeeklyOverviewTab({
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
-              Synthèse Individuelle &amp; Calculs Foster / ACWR — {activePeriodLabel}
+              Tableau Récapitulatif de Charge, Monotonie &amp; Contrainte (Foster)
             </h2>
             <p className="text-xs text-slate-500">
-              CW (u.a.) = Durée effective × RPE • Monotonie = CW moy/j ÷ Écart-type • Contrainte = CW Période × Monotonie.
+              Matrice complète des 26 joueurs : CW (u.a.), Moyenne/jour, Écart-type, Monotonie, Contrainte et Ratio ACWR.
             </p>
           </div>
-          <button
-            onClick={onResetDemo}
-            className="text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 self-start sm:self-auto"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Restaurer données Excel
-          </button>
+          {onResetDemo && (
+            <button
+              type="button"
+              onClick={onResetDemo}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-800 underline self-start sm:self-center"
+            >
+              Réinitialiser données initiales
+            </button>
+          )}
         </div>
 
         <div className="overflow-x-auto">
@@ -2748,118 +2744,120 @@ function WeeklyOverviewTab({
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
                 <th className="py-3 px-4 sticky left-0 bg-slate-50 z-10">Joueur</th>
                 {sessions.map((s) => (
-                  <th key={s.id} className="py-3 px-3 text-center whitespace-nowrap">
-                    {s.dayLabel}
-                    <span className="block font-normal text-[10px] text-slate-400">
-                      {s.type === 'match' ? 'Match' : `${s.effectiveDuration}m eff.`}
-                    </span>
+                  <th
+                    key={s.id}
+                    onClick={() => onSelectSession(s.id)}
+                    className="py-3 px-3 text-center cursor-pointer hover:text-emerald-700 whitespace-nowrap"
+                  >
+                    <div>{s.dayLabel}</div>
+                    <div className="text-[10px] font-normal text-slate-400">
+                      {s.type === 'match' ? 'Match' : `${s.effectiveDuration}m`}
+                    </div>
                   </th>
                 ))}
-                <th className="py-3 px-3 text-center bg-emerald-50/60 text-emerald-900">
-                  {overviewGranularity === 'month'
-                    ? 'CW Mois'
-                    : overviewGranularity === 'week'
-                    ? 'CW Semaine'
-                    : 'CW Totale'}
+                <th className="py-3 px-3 text-center bg-emerald-50/60 text-emerald-900 whitespace-nowrap">
+                  CW Période
                 </th>
-                <th className="py-3 px-3 text-center">CW moy/j</th>
-                <th className="py-3 px-3 text-center">Écart-type</th>
-                <th className="py-3 px-3 text-center">Monotonie</th>
-                <th className="py-3 px-3 text-center">Contrainte</th>
-                <th className="py-3 px-3 text-center">ACWR</th>
-                <th className="py-3 px-4">Vigilance</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Moy / Jour</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Monotonie</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Contrainte</th>
+                <th className="py-3 px-3 text-center whitespace-nowrap">Ratio ACWR</th>
+                <th className="py-3 px-4">État / Vigilance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {playerMetrics.map((player) => {
-                const acwrBadge =
-                  player.acwr > 1.35
-                    ? 'bg-red-100 text-red-800 border-red-200'
-                    : player.acwr < 0.75 && player.totalWeeklyLoad > 0
-                    ? 'bg-amber-100 text-amber-800 border-amber-200'
-                    : 'bg-emerald-100 text-emerald-800 border-emerald-200';
-
+              {playerMetrics.map((p) => {
+                const isHighAcwr = p.acwr > 1.35;
+                const isLowAcwr = p.acwr > 0 && p.acwr < 0.7;
                 return (
-                  <tr key={player.id} className="hover:bg-slate-50/80 transition">
+                  <tr key={p.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3 px-4 sticky left-0 bg-white z-10 border-r border-slate-100">
                       <div className="font-bold text-slate-900 whitespace-nowrap">
-                        <span className="text-xs font-semibold text-slate-400 mr-1.5">
-                          #{player.number}
-                        </span>
-                        {player.lastName.toUpperCase()} {player.firstName}
+                        <span className="text-xs text-slate-400 mr-1.5">#{p.number}</span>
+                        {p.lastName.toUpperCase()} {p.firstName}
                       </div>
-                      <div className="text-[11px] text-slate-400">{player.position}</div>
+                      <div className="text-xs text-slate-400">{p.position}</div>
                     </td>
 
-                    {player.playerEntries.map((pe) => (
-                      <td key={pe.sessionId} className="py-3 px-3 text-center whitespace-nowrap">
-                        {pe.entry ? (
-                          <div>
-                            <span className="font-extrabold text-slate-800">
-                              {pe.load} u.a.
-                            </span>
-                            <span className="block text-[11px] text-slate-500">
-                              RPE {pe.entry.rpe} • {pe.entry.duration}m
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-slate-300">-</span>
-                        )}
-                      </td>
-                    ))}
+                    {sessions.map((s) => {
+                      const pe = p.playerEntries.find((item) => item.sessionId === s.id);
+                      const scaleObj = pe?.entry
+                        ? BORG_CR10_SCALE.find((b) => b.value === pe.entry.rpe)
+                        : null;
+                      return (
+                        <td key={s.id} className="py-3 px-3 text-center whitespace-nowrap">
+                          {pe?.entry ? (
+                            <div className="inline-flex flex-col items-center">
+                              <span className="font-extrabold text-slate-900 text-xs sm:text-sm">
+                                {pe.load} <span className="text-[10px] font-normal">u.a.</span>
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.2 rounded mt-0.5 ${scaleObj?.badgeColor}`}
+                              >
+                                RPE {pe.entry.rpe} • {pe.entry.duration}m
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-300 font-medium">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
 
-                    <td className="py-3 px-3 text-center bg-emerald-50/30 whitespace-nowrap">
-                      <span className="font-black text-emerald-900">
-                        {player.totalWeeklyLoad} u.a.
-                      </span>
+                    <td className="py-3 px-3 text-center bg-emerald-50/40 font-black text-slate-900 whitespace-nowrap">
+                      {p.totalWeeklyLoad} u.a.
                     </td>
 
-                    <td className="py-3 px-3 text-center text-xs font-semibold text-slate-700">
-                      {player.meanDaily}
+                    <td className="py-3 px-3 text-center text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      {p.meanDaily} u.a.
                     </td>
 
-                    <td className="py-3 px-3 text-center text-xs font-semibold text-slate-600">
-                      {player.stdDev}
-                    </td>
-
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`text-xs font-bold ${
-                          player.monotony > 2.0 ? 'text-red-600' : 'text-slate-800'
+                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                          p.monotony > 2.0
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        {player.monotony}
+                        {p.monotony}
                       </span>
                     </td>
 
-                    <td className="py-3 px-3 text-center text-xs font-bold text-slate-800">
-                      {player.strain}
+                    <td className="py-3 px-3 text-center text-xs font-bold text-slate-800 whitespace-nowrap">
+                      {p.strain} u.a.
                     </td>
 
-                    <td className="py-3 px-3 text-center">
+                    <td className="py-3 px-3 text-center whitespace-nowrap">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-extrabold border ${acwrBadge}`}
+                        className={`inline-block px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                          isHighAcwr
+                            ? 'bg-amber-100 text-amber-800'
+                            : isLowAcwr
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                        }`}
                       >
-                        {player.acwr}
+                        {p.acwr}
                       </span>
                     </td>
 
                     <td className="py-3 px-4 whitespace-nowrap">
-                      {player.activeInjury ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold">
-                          🩹 {player.activeInjury.zone}
+                      {p.activeInjury ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
+                          🩹 {p.activeInjury.zone} ({p.activeInjury.status})
                         </span>
-                      ) : player.latestPainEntry ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">
-                          ⚠️ Gêne {player.latestPainEntry.entry.painZone}
+                      ) : p.latestPainEntry ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                          ⚠️ Gêne {p.latestPainEntry.entry.painZone}
                         </span>
-                      ) : player.acwr > 1.35 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-100 text-orange-800 text-xs font-bold">
-                          📈 Surcharge aiguë
+                      ) : isHighAcwr ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg">
+                          ⚡ Pic de charge (ACWR)
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                          ✅ Optimal
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                          ✅ Zone optimale
                         </span>
                       )}
                     </td>
@@ -2875,7 +2873,7 @@ function WeeklyOverviewTab({
 }
 
 // ============================================================================
-// SOUS-ONGLET B : DÉTAIL D'UNE SÉANCE & PANNEAU DE CONTRÔLE COACH
+// SOUS-ONGLET B : DÉTAIL D'UNE SÉANCE / MATCH + CONTRÔLE TEMPS EFFECTIF COACH
 // ============================================================================
 function SessionDetailTab({
   session,
@@ -2887,105 +2885,85 @@ function SessionDetailTab({
   onDeleteSession
 }) {
   const [editingPlayerId, setEditingPlayerId] = useState(null);
-  const [editRpe, setEditRpe] = useState(6);
+  const [editRpe, setEditRpe] = useState(5);
   const [editDuration, setEditDuration] = useState(session.effectiveDuration);
 
   const [showSessionSettings, setShowSessionSettings] = useState(false);
-  const [paramTitle, setParamTitle] = useState(session.title);
-  const [paramTheme, setParamTheme] = useState(session.theme);
-  const [paramDate, setParamDate] = useState(session.date);
-  const [paramType, setParamType] = useState(session.type);
-  const [paramTotalDuration, setParamTotalDuration] = useState(session.totalDuration || 90);
-  const [paramEffectiveDuration, setParamEffectiveDuration] = useState(session.effectiveDuration);
-  const [applyToAllPlayers, setApplyToAllPlayers] = useState(true);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [titleInput, setTitleInput] = useState(session.title);
+  const [themeInput, setThemeInput] = useState(session.theme);
+  const [totalDurInput, setTotalDurInput] = useState(session.totalDuration || 90);
+  const [effDurInput, setEffDurInput] = useState(session.effectiveDuration);
+  const [applyToAll, setApplyToAll] = useState(true);
 
   useEffect(() => {
-    setParamTitle(session.title);
-    setParamTheme(session.theme);
-    setParamDate(session.date);
-    setParamType(session.type);
-    setParamTotalDuration(session.totalDuration || 90);
-    setParamEffectiveDuration(session.effectiveDuration);
+    setTitleInput(session.title);
+    setThemeInput(session.theme);
+    setTotalDurInput(session.totalDuration || 90);
+    setEffDurInput(session.effectiveDuration);
     setShowSessionSettings(false);
-    setConfirmDelete(false);
-  }, [session]);
-
-  const handleSaveSessionParams = (e) => {
-    e.preventDefault();
-    onUpdateSession(
-      session.id,
-      {
-        title: paramTitle,
-        theme: paramTheme,
-        date: paramDate,
-        type: paramType,
-        totalDuration: Number(paramTotalDuration),
-        effectiveDuration: Number(paramEffectiveDuration)
-      },
-      applyToAllPlayers
-    );
-    setShowSessionSettings(false);
-  };
-
-  const startEditing = (player, existingEntry) => {
-    setEditingPlayerId(player.id);
-    setEditRpe(existingEntry ? existingEntry.rpe : 5);
-    setEditDuration(
-      existingEntry ? existingEntry.duration : session.effectiveDuration
-    );
-  };
-
-  const saveEdit = (playerId) => {
-    const existing = entries.find(
-      (e) => e.sessionId === session.id && e.playerId === playerId
-    );
-    const isCustom =
-      session.type === 'match' || Number(editDuration) !== Number(session.effectiveDuration);
-
-    onSaveEntry({
-      sessionId: session.id,
-      playerId,
-      rpe: editRpe,
-      duration: editDuration,
-      isCustomDuration: isCustom,
-      painStatus: existing?.painStatus || 'ras',
-      painZone: existing?.painZone || '',
-      painLevel: existing?.painLevel || 0
-    });
     setEditingPlayerId(null);
-  };
+  }, [session]);
 
   const sessionRows = useMemo(() => {
     return players.map((player) => {
       const entry = entries.find(
         (e) => e.sessionId === session.id && e.playerId === player.id
       );
-      const scaleObj = entry
-        ? BORG_CR10_SCALE.find((b) => b.value === entry.rpe)
-        : null;
-      return {
-        player,
-        entry,
-        scaleObj,
-        load: entry ? entry.rpe * entry.duration : 0
-      };
+      const scaleObj = entry ? BORG_CR10_SCALE.find((b) => b.value === entry.rpe) : null;
+      const load = entry ? entry.rpe * entry.duration : 0;
+      return { player, entry, scaleObj, load };
     });
   }, [players, entries, session.id]);
 
-  const respondedRows = sessionRows.filter((r) => r.entry);
-  const avgRpe =
-    respondedRows.length > 0
-      ? (
-          respondedRows.reduce((s, r) => s + r.entry.rpe, 0) / respondedRows.length
-        ).toFixed(1)
-      : '0.0';
-  const avgLoad =
-    respondedRows.length > 0
-      ? Math.round(
-          respondedRows.reduce((s, r) => s + r.load, 0) / respondedRows.length
-        )
-      : 0;
+  const stats = useMemo(() => {
+    const present = sessionRows.filter((r) => r.entry);
+    const avgRpe =
+      present.length > 0
+        ? (present.reduce((sum, r) => sum + r.entry.rpe, 0) / present.length).toFixed(1)
+        : '-';
+    const avgLoad =
+      present.length > 0
+        ? Math.round(present.reduce((sum, r) => sum + r.load, 0) / present.length)
+        : 0;
+    return {
+      presentCount: present.length,
+      avgRpe,
+      avgLoad
+    };
+  }, [sessionRows]);
+
+  const startEditing = (player, entry) => {
+    setEditingPlayerId(player.id);
+    setEditRpe(entry ? entry.rpe : 5);
+    setEditDuration(entry ? entry.duration : session.effectiveDuration);
+  };
+
+  const saveEdit = (playerId) => {
+    onSaveEntry({
+      sessionId: session.id,
+      playerId,
+      rpe: editRpe,
+      duration: editDuration,
+      isCustomDuration: editDuration !== session.effectiveDuration,
+      painStatus: 'ras'
+    });
+    setEditingPlayerId(null);
+  };
+
+  const handleSaveSessionSettings = (e) => {
+    e.preventDefault();
+    onUpdateSession(
+      session.id,
+      {
+        title: titleInput,
+        theme: themeInput,
+        totalDuration: Number(totalDurInput),
+        effectiveDuration: Number(effDurInput)
+      },
+      applyToAll
+    );
+    setShowSessionSettings(false);
+  };
 
   const totalDur = session.totalDuration || 90;
   const pctEffective =
@@ -3004,44 +2982,42 @@ function SessionDetailTab({
                     : 'bg-emerald-100 text-emerald-800'
                 }`}
               >
-                {session.type === 'match' ? 'Match Compétition' : 'Séance Entraînement'}
+                {session.type === 'match' ? 'Match Officiel' : 'Séance Entraînement'}
               </span>
-              <span className="text-xs font-semibold text-slate-500">
-                Date : {session.date}
+              <span className="text-xs text-slate-400 font-semibold">Date : {session.date}</span>
+              <span className="text-xs font-extrabold bg-slate-100 text-slate-800 px-2.5 py-0.5 rounded-full">
+                {session.type === 'match'
+                  ? 'Temps de jeu individuel par joueur'
+                  : `${session.effectiveDuration} min effectives / ${totalDur} min (${pctEffective}%)`}
               </span>
-              {session.type !== 'match' && (
-                <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">
-                  {session.effectiveDuration} min effectives / {totalDur} min ({pctEffective}%)
-                </span>
-              )}
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">{session.title}</h2>
-            <p className="text-sm text-slate-600">{session.theme}</p>
+            <p className="text-xs sm:text-sm text-slate-500">{session.theme}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-4 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200">
               <div>
-                <div className="text-[11px] text-slate-500 font-semibold">Présents</div>
+                <div className="text-[11px] font-bold text-slate-400">Présents</div>
                 <div className="text-base font-black text-slate-900">
-                  {respondedRows.length} / {players.length}
+                  {stats.presentCount} / {players.length}
                 </div>
               </div>
               <div className="h-7 w-px bg-slate-200" />
               <div>
-                <div className="text-[11px] text-slate-500 font-semibold">RPE Moy.</div>
-                <div className="text-base font-black text-emerald-700">{avgRpe} / 10</div>
+                <div className="text-[11px] font-bold text-slate-400">RPE Moy.</div>
+                <div className="text-base font-black text-emerald-700">{stats.avgRpe} / 10</div>
               </div>
               <div className="h-7 w-px bg-slate-200" />
               <div>
-                <div className="text-[11px] text-slate-500 font-semibold">CW Moy.</div>
-                <div className="text-base font-black text-slate-900">{avgLoad} u.a.</div>
+                <div className="text-[11px] font-bold text-slate-400">CW Moy.</div>
+                <div className="text-base font-black text-slate-900">{stats.avgLoad} u.a.</div>
               </div>
             </div>
 
             <button
               onClick={() => setShowSessionSettings(!showSessionSettings)}
-              className={`px-4 py-3 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 transition border ${
+              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 border transition ${
                 showSessionSettings
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200'
@@ -3055,51 +3031,45 @@ function SessionDetailTab({
 
         {showSessionSettings && (
           <form
-            onSubmit={handleSaveSessionParams}
-            className="pt-4 border-t border-slate-200 bg-slate-50/80 p-4 rounded-xl space-y-4"
+            onSubmit={handleSaveSessionSettings}
+            className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-emerald-600" />
-                Configuration Coach de la séance (recalcul instantané des charges)
+              <h3 className="text-sm font-extrabold text-slate-900">
+                Configuration Coach de la séance
               </h3>
-              <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-lg">
-                Ratio temps effectif :{' '}
-                {paramTotalDuration > 0
-                  ? Math.round((paramEffectiveDuration / paramTotalDuration) * 100)
-                  : 100}
-                %
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Supprimer définitivement cette séance et ses saisies ?')) {
+                    onDeleteSession(session.id);
+                  }
+                }}
+                className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Supprimer la séance
+              </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Titre de l’onglet
-                </label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Titre</label>
                 <input
                   type="text"
-                  required
-                  value={paramTitle}
-                  onChange={(e) => setParamTitle(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold"
+                  value={titleInput}
+                  onChange={(e) => setTitleInput(e.target.value)}
+                  className="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold"
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Type de séance
-                </label>
-                <select
-                  value={paramType}
-                  onChange={(e) => setParamType(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold"
-                >
-                  <option value="training">⚽ Entraînement (Temps effectif verrouillé)</option>
-                  <option value="match">🏆 Match (Temps de jeu individuel)</option>
-                </select>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Thème</label>
+                <input
+                  type="text"
+                  value={themeInput}
+                  onChange={(e) => setThemeInput(e.target.value)}
+                  className="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm"
+                />
               </div>
-
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Durée totale séance (min)
@@ -3108,50 +3078,22 @@ function SessionDetailTab({
                   type="number"
                   min="10"
                   max="180"
-                  required
-                  value={paramTotalDuration}
-                  onChange={(e) => setParamTotalDuration(Number(e.target.value))}
-                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm font-bold"
+                  value={totalDurInput}
+                  onChange={(e) => setTotalDurInput(Number(e.target.value))}
+                  className="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm font-bold"
                 />
               </div>
-
               <div>
                 <label className="block text-xs font-bold text-emerald-800 mb-1">
-                  Temps effectif fixé (min)
+                  Temps effectif terrain (min)
                 </label>
                 <input
                   type="number"
                   min="5"
                   max="180"
-                  required
-                  value={paramEffectiveDuration}
-                  onChange={(e) => setParamEffectiveDuration(Number(e.target.value))}
-                  className="w-full p-2.5 bg-emerald-50 border-2 border-emerald-500 rounded-xl text-sm font-black text-emerald-950"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Contenu / Thème
-                </label>
-                <input
-                  type="text"
-                  value={paramTheme}
-                  onChange={(e) => setParamTheme(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Date
-                </label>
-                <input
-                  type="date"
-                  value={paramDate}
-                  onChange={(e) => setParamDate(e.target.value)}
-                  className="w-full p-2.5 bg-white border border-slate-300 rounded-xl text-sm"
+                  value={effDurInput}
+                  onChange={(e) => setEffDurInput(Number(e.target.value))}
+                  className="w-full p-2 bg-emerald-50 border-2 border-emerald-500 rounded-lg text-sm font-black text-emerald-950"
                 />
               </div>
             </div>
@@ -3160,39 +3102,18 @@ function SessionDetailTab({
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={applyToAllPlayers}
-                  onChange={(e) => setApplyToAllPlayers(e.target.checked)}
-                  className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  checked={applyToAll}
+                  onChange={(e) => setApplyToAll(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600"
                 />
-                Appliquer ce nouveau temps effectif à tous les joueurs déjà saisis sur cette séance
+                Appliquer ce nouveau temps effectif à tous les joueurs déjà enregistrés sur cette séance
               </label>
-
-              <div className="flex items-center gap-2">
-                {!confirmDelete ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Supprimer séance
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteSession(session.id)}
-                    className="px-3 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold"
-                  >
-                    Confirmer suppression
-                  </button>
-                )}
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs"
-                >
-                  <Save className="w-4 h-4" /> Enregistrer &amp; Recalculer
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs"
+              >
+                Enregistrer &amp; Recalculer les charges
+              </button>
             </div>
           </form>
         )}
@@ -3203,33 +3124,23 @@ function SessionDetailTab({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
-                <th className="py-3.5 px-4">Joueur ({players.length})</th>
-                <th className="py-3.5 px-3">Statut</th>
-                <th className="py-3.5 px-3 text-center">
-                  {session.type === 'match' ? 'Temps de jeu' : 'Temps effectif'}
-                </th>
-                <th className="py-3.5 px-4">Note Borg CR-10 &amp; Descripteur</th>
-                <th className="py-3.5 px-3 text-center">CW (u.a.)</th>
-                <th className="py-3.5 px-4">Retour Physique</th>
-                <th className="py-3.5 px-4 text-right">Contrôle Coach</th>
+                <th className="py-3 px-4">Joueur ({players.length})</th>
+                <th className="py-3 px-3">Statut</th>
+                <th className="py-3 px-3 text-center">Temps effectif</th>
+                <th className="py-3 px-3">Note Borg CR-10 &amp; Descripteur</th>
+                <th className="py-3 px-3 text-center">CW (u.a.)</th>
+                <th className="py-3 px-3">Retour Physique</th>
+                <th className="py-3 px-4 text-right">Contrôle Coach</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {sessionRows.map(({ player, entry, scaleObj, load }) => {
                 const isEditing = editingPlayerId === player.id;
-
                 return (
-                  <tr
-                    key={player.id}
-                    className={
-                      entry ? 'bg-white hover:bg-slate-50/70' : 'bg-slate-50/40'
-                    }
-                  >
+                  <tr key={player.id} className="hover:bg-slate-50/80">
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900">
-                        <span className="text-xs font-semibold text-slate-400 mr-1.5">
-                          #{player.number}
-                        </span>
+                        <span className="text-xs text-slate-400 mr-1.5">#{player.number}</span>
                         {player.lastName.toUpperCase()} {player.firstName}
                       </div>
                       <div className="text-xs text-slate-400">{player.position}</div>
@@ -3238,7 +3149,7 @@ function SessionDetailTab({
                     <td className="py-3 px-3">
                       {entry ? (
                         <div>
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Présent
                           </span>
                           <span className="block text-[10px] text-slate-400 mt-0.5">
@@ -3246,7 +3157,7 @@ function SessionDetailTab({
                           </span>
                         </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-xs font-semibold">
                           Absent / En attente
                         </span>
                       )}
@@ -3254,26 +3165,23 @@ function SessionDetailTab({
 
                     <td className="py-3 px-3 text-center">
                       {isEditing ? (
-                        <div className="flex items-center justify-center gap-1">
+                        <div className="inline-flex items-center gap-1">
                           <input
                             type="number"
                             min="1"
                             max="150"
                             value={editDuration}
                             onChange={(e) => setEditDuration(Number(e.target.value))}
-                            className="w-16 p-1.5 border border-slate-300 rounded-lg text-center font-bold"
+                            className="w-20 p-1.5 text-center border-2 border-emerald-500 rounded-lg text-sm font-black bg-emerald-50"
                           />
-                          <span className="text-xs text-slate-500">m</span>
+                          <span className="text-xs font-bold text-slate-500">min</span>
                         </div>
                       ) : entry ? (
-                        <div className="inline-flex items-center gap-1 font-bold text-slate-800">
-                          <span>{entry.duration} min</span>
+                        <div>
+                          <span className="font-bold text-slate-800">{entry.duration} min</span>
                           {entry.isCustomDuration && session.type !== 'match' && (
-                            <span
-                              className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-extrabold"
-                              title="Durée individuelle personnalisée"
-                            >
-                              Perso
+                            <span className="block text-[10px] font-bold text-amber-600">
+                              Temps adapté
                             </span>
                           )}
                         </div>
@@ -3282,7 +3190,7 @@ function SessionDetailTab({
                       )}
                     </td>
 
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3">
                       {isEditing ? (
                         <select
                           value={editRpe}
@@ -3291,84 +3199,72 @@ function SessionDetailTab({
                         >
                           {BORG_CR10_SCALE.map((b) => (
                             <option key={b.value} value={b.value}>
-                              {b.value} - {b.label}
+                              {b.value}/10 — {b.label}
                             </option>
                           ))}
                         </select>
                       ) : entry && scaleObj ? (
                         <div className="flex items-center gap-2">
                           <span
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0 ${scaleObj.badgeColor}`}
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs ${scaleObj.badgeColor}`}
                           >
                             {entry.rpe}
                           </span>
-                          <span className="font-bold text-slate-800 text-xs sm:text-sm">
+                          <span className="font-semibold text-slate-800 text-xs sm:text-sm">
                             {scaleObj.label}
                           </span>
                         </div>
                       ) : (
-                        <span className="text-xs text-slate-400 italic">
-                          -
-                        </span>
+                        <span className="text-slate-300">-</span>
                       )}
                     </td>
 
                     <td className="py-3 px-3 text-center">
-                      {isEditing ? (
-                        <span className="font-black text-emerald-700">
-                          {editRpe * editDuration} u.a.
-                        </span>
-                      ) : entry ? (
-                        <span className="font-black text-slate-900 text-base">
-                          {load} u.a.
-                        </span>
-                      ) : (
-                        <span className="text-slate-300">0</span>
-                      )}
+                      <span className="font-black text-slate-900">
+                        {isEditing ? editRpe * editDuration : load} u.a.
+                      </span>
                     </td>
 
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3">
                       {!entry ? (
-                        <span className="text-xs text-slate-300">-</span>
+                        <span className="text-slate-300">-</span>
                       ) : entry.painStatus === 'ras' ? (
-                        <span className="text-xs font-semibold text-emerald-700">
-                          RAS
-                        </span>
+                        <span className="text-xs font-semibold text-emerald-700">RAS</span>
                       ) : (
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                          className={`text-xs font-bold px-2 py-0.5 rounded-lg ${
                             entry.painStatus === 'blessure'
                               ? 'bg-red-100 text-red-800'
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {entry.painStatus === 'blessure' ? '🩹' : '⚠️'} {entry.painZone} (
-                          {entry.painLevel}/10)
+                          {entry.painStatus === 'blessure' ? '🩹 Blessure' : '⚠️ Gêne'} :{' '}
+                          {entry.painZone} ({entry.painLevel}/10)
                         </span>
                       )}
                     </td>
 
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <td className="py-3 px-4 text-right">
                       {isEditing ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => saveEdit(player.id)}
-                            className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
                           >
-                            <Save className="w-3.5 h-3.5" /> OK
+                            <Save className="w-3.5 h-3.5" /> Valider
                           </button>
                           <button
                             onClick={() => setEditingPlayerId(null)}
-                            className="p-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs"
+                            className="p-1.5 rounded-lg bg-slate-200 text-slate-700 hover:bg-slate-300"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             onClick={() => startEditing(player, entry)}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             {entry ? 'Modifier' : 'Saisir'}
@@ -3376,8 +3272,8 @@ function SessionDetailTab({
                           {entry && (
                             <button
                               onClick={() => onDeleteEntry(session.id, player.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Marquer absent / Effacer la saisie"
+                              title="Réinitialiser (Absent)"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -3401,48 +3297,41 @@ function SessionDetailTab({
 // ============================================================================
 function MedicalTab({ injuries, players, onUpdateInjuryStatus }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
           <Stethoscope className="w-5 h-5 text-rose-600" />
-          Suivi Médical, Gênes &amp; Réathlétisation
+          Cellule Médicale &amp; Prévention des Blessures
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Tous les signalements de douleurs effectués lors des check-ins RPE remontent automatiquement ici.
+          Alertes générées automatiquement lorsqu’un joueur signale une gêne ou une douleur lors de son check-in RPE.
         </p>
       </div>
 
       {injuries.length === 0 ? (
         <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center">
           <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
-          <h3 className="font-bold text-slate-800">Infirmerie vide !</h3>
-          <p className="text-sm text-slate-500">
-            Aucun joueur blessé ou en vigilance sur cette catégorie.
+          <h3 className="font-bold text-slate-900">Aucune blessure ou alerte active</h3>
+          <p className="text-xs text-slate-500 mt-1">
+            L’ensemble de l’effectif est déclaré apte.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {injuries.map((inj) => {
             const player = players.find((p) => p.id === inj.playerId);
-            if (!player) return null;
-
             return (
               <div
                 key={inj.id}
-                className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-4"
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div>
-                      <span className="text-xs font-bold uppercase text-slate-400">
-                        {player.position} • Signalé le {inj.dateReported}
-                      </span>
-                      <h3 className="text-lg font-extrabold text-slate-900">
-                        {player.lastName.toUpperCase()} {player.firstName}
-                      </h3>
-                    </div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-slate-400">
+                      Signalé le {inj.dateReported}
+                    </span>
                     <span
-                      className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                      className={`text-xs font-extrabold px-2.5 py-1 rounded-full ${
                         inj.status === 'Disponible'
                           ? 'bg-emerald-100 text-emerald-800'
                           : inj.status.includes('Soins')
@@ -3453,51 +3342,40 @@ function MedicalTab({ injuries, players, onUpdateInjuryStatus }) {
                       {inj.status}
                     </span>
                   </div>
-
-                  <div className="flex items-center gap-3 my-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <div>
-                      <div className="text-[11px] text-slate-500">Zone anatomique</div>
-                      <div className="text-sm font-extrabold text-slate-900">
-                        {inj.zone}
-                      </div>
-                    </div>
-                    <div className="h-7 w-px bg-slate-200" />
-                    <div>
-                      <div className="text-[11px] text-slate-500">Douleur déclarée</div>
-                      <div className="text-sm font-extrabold text-rose-600">
-                        {inj.painLevel} / 10
-                      </div>
-                    </div>
-                    <div className="h-7 w-px bg-slate-200" />
-                    <div>
-                      <div className="text-[11px] text-slate-500">Retour estimé</div>
-                      <div className="text-sm font-bold text-slate-800">
-                        {inj.expectedReturn || 'À définir'}
-                      </div>
-                    </div>
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    {player ? `${player.lastName.toUpperCase()} ${player.firstName}` : 'Joueur'}{' '}
+                    <span className="text-xs font-semibold text-slate-400">
+                      ({player?.position})
+                    </span>
+                  </h3>
+                  <div className="mt-2 inline-flex items-center gap-2 bg-rose-50 text-rose-900 px-3 py-1 rounded-lg text-xs font-bold">
+                    Zone : {inj.zone} • Douleur : {inj.painLevel}/10
                   </div>
-
-                  <p className="text-xs text-slate-600 italic bg-amber-50/50 p-2.5 rounded-lg border border-amber-100">
-                    « {inj.notes} »
+                  <p className="text-xs text-slate-600 mt-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    {inj.notes}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-slate-600">
-                    Statut médical :
-                  </label>
-                  <select
-                    value={inj.status}
-                    onChange={(e) =>
-                      onUpdateInjuryStatus(inj.id, e.target.value, inj.expectedReturn, inj.notes)
-                    }
-                    className="p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800"
-                  >
-                    <option value="Soins / Protocole kiné">Soins / Protocole kiné</option>
-                    <option value="Reprise adaptée">Reprise adaptée</option>
-                    <option value="À surveiller (Gêne)">À surveiller (Gêne)</option>
-                    <option value="Disponible">Disponible (Aptitude validée)</option>
-                  </select>
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-500">
+                    Reprise : <strong className="text-slate-800">{inj.expectedReturn}</strong>
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() =>
+                        onUpdateInjuryStatus(inj.id, 'Réathlétisation terrain', 'Fin de semaine')
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold"
+                    >
+                      Réathlétisation
+                    </button>
+                    <button
+                      onClick={() => onUpdateInjuryStatus(inj.id, 'Disponible', 'Apte 100%')}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      Déclarer Apte
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -3509,7 +3387,7 @@ function MedicalTab({ injuries, players, onUpdateInjuryStatus }) {
 }
 
 // ============================================================================
-// SOUS-ONGLET D : GESTION COMPLÈTE DE L'EFFECTIF (AJOUT / ÉDITION / SUPPRESSION)
+// SOUS-ONGLET D : GESTION COMPLÈTE DE L'EFFECTIF
 // ============================================================================
 function RosterTab({
   players,
@@ -3520,119 +3398,110 @@ function RosterTab({
 }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [position, setPosition] = useState('Milieu');
   const [number, setNumber] = useState(players.length + 1);
+  const [position, setPosition] = useState('Milieu');
 
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({});
+  const [editForm, setEditForm] = useState({
+    firstName: '',
+    lastName: '',
+    number: 1,
+    position: 'Milieu',
+    medicalStatus: 'Apte'
+  });
 
-  const handleCreate = (e) => {
+  useEffect(() => {
+    setNumber(players.length + 1);
+  }, [players.length]);
+
+  const handleAdd = (e) => {
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim()) return;
     onAddPlayer({
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      position,
-      number: Number(number) || players.length + 1
+      number: Number(number),
+      position
     });
     setFirstName('');
     setLastName('');
-    setNumber(players.length + 2);
   };
 
   const startEditPlayer = (p) => {
     setEditingId(p.id);
     setEditForm({
-      number: p.number || '',
       firstName: p.firstName,
       lastName: p.lastName,
+      number: p.number || 1,
       position: p.position,
-      medicalStatus: p.medicalStatus || 'Apte',
-      chronicLoadAvg: p.chronicLoadAvg || 1100
+      medicalStatus: p.medicalStatus || 'Apte'
     });
   };
 
   const savePlayerEdit = (playerId) => {
     onUpdatePlayer(playerId, {
       ...editForm,
-      number: Number(editForm.number),
-      chronicLoadAvg: Number(editForm.chronicLoadAvg)
+      number: Number(editForm.number)
     });
     setEditingId(null);
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs h-fit">
-        <h3 className="text-base font-extrabold text-slate-900 mb-1 flex items-center gap-2">
-          <UserPlus className="w-4 h-4 text-emerald-600" />
+    <div className="space-y-5">
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
+        <h3 className="text-base font-extrabold text-slate-900 mb-3 flex items-center gap-2">
+          <UserPlus className="w-5 h-5 text-emerald-600" />
           Ajouter un joueur à l’effectif
         </h3>
-        <p className="text-xs text-slate-500 mb-4">
-          Le joueur apparaîtra immédiatement dans la liste du Portail Joueur et dans toutes les séances.
-        </p>
-        <form onSubmit={handleCreate} className="space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">N°</label>
-              <input
-                type="number"
-                min="1"
-                max="99"
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Poste</label>
-              <select
-                value={position}
-                onChange={(e) => setPosition(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold"
-              >
-                <option value="Gardien">Gardien</option>
-                <option value="Défenseur">Défenseur</option>
-                <option value="Milieu">Milieu</option>
-                <option value="Attaquant">Attaquant</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Prénom</label>
-            <input
-              type="text"
-              required
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="Ex: Lucas"
-              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Nom</label>
-            <input
-              type="text"
-              required
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Ex: DUPONT"
-              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
-            />
-          </div>
+        <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+          <input
+            type="number"
+            min="1"
+            max="99"
+            placeholder="N°"
+            value={number}
+            onChange={(e) => setNumber(e.target.value)}
+            className="p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-bold"
+          />
+          <input
+            type="text"
+            placeholder="Prénom"
+            required
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            className="p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+          />
+          <input
+            type="text"
+            placeholder="Nom"
+            required
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            className="p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
+          />
+          <select
+            value={position}
+            onChange={(e) => setPosition(e.target.value)}
+            className="p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium"
+          >
+            <option value="Gardien">Gardien</option>
+            <option value="Défenseur">Défenseur</option>
+            <option value="Milieu">Milieu</option>
+            <option value="Attaquant">Attaquant</option>
+          </select>
           <button
             type="submit"
-            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition"
+            className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm transition"
           >
-            + Ajouter à l’effectif
+            + Ajouter Joueur
           </button>
         </form>
       </div>
 
-      <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
           <span className="font-extrabold text-slate-900">
-            Effectif U18 R1 ({players.length} joueurs)
+            Effectif {players[0]?.category || 'Équipe'} ({players.length} joueurs)
           </span>
           <span className="text-xs text-slate-500">
             Clique sur « Éditer » pour modifier un nom, poste ou statut
@@ -3694,9 +3563,7 @@ function RosterTab({
                 ) : (
                   <div>
                     <div className="font-bold text-slate-900 flex items-center gap-2">
-                      <span className="text-xs font-extrabold text-slate-400">
-                        #{p.number}
-                      </span>
+                      <span className="text-xs font-extrabold text-slate-400">#{p.number}</span>
                       <span>
                         {p.lastName.toUpperCase()} {p.firstName}
                       </span>
@@ -3713,7 +3580,8 @@ function RosterTab({
                       </span>
                     </div>
                     <div className="text-xs text-slate-500">
-                      {p.position} • CW Période : <strong>{p.totalWeeklyLoad} u.a.</strong> ({p.totalMinutes} min cumulées)
+                      {p.position} • CW Période : <strong>{p.totalWeeklyLoad} u.a.</strong> (
+                      {p.totalMinutes} min cumulées)
                     </div>
                   </div>
                 )}
@@ -3864,9 +3732,7 @@ function CreateSessionModal({ onClose, onCreate }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Titre affiché
-            </label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Titre affiché</label>
             <input
               type="text"
               required
@@ -3905,9 +3771,7 @@ function CreateSessionModal({ onClose, onCreate }) {
             </div>
             <div>
               <label className="block text-xs font-bold text-emerald-800 mb-1">
-                {type === 'match'
-                  ? 'Temps de jeu réf. (min)'
-                  : 'Temps effectif (min)'}
+                {type === 'match' ? 'Temps de jeu réf. (min)' : 'Temps effectif (min)'}
               </label>
               <input
                 type="number"
@@ -3997,9 +3861,7 @@ function AddStructureModal({ currentClub, onClose, onSave }) {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'club' && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Nom du Club
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Nom du Club</label>
               <input
                 type="text"
                 required
