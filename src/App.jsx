@@ -2814,15 +2814,33 @@ function CoachDashboard({
   const [showStructureModal, setShowStructureModal] = useState(false);
 
   const handleExportCsv = () => {
-  // On exporte TOUTES les séances de la catégorie active (pas un sous-filtre potentiellement vide)
-  const sessionsToExport = [...teamSessions].sort((a, b) => a.date.localeCompare(b.date));
+  const clubId = currentClub?.id ?? appData?.clubs?.[0]?.id ?? '';
+  const allSessions = Array.isArray(appData?.sessions) ? appData.sessions : [];
+  const allPlayers = Array.isArray(appData?.players) ? appData.players : [];
+  const allEntries = Array.isArray(appData?.entries) ? appData.entries : [];
+
+  const filteredSessions = allSessions.filter((s) => {
+    const matchClub = !clubId || !s.clubId || s.clubId === clubId;
+    const matchCat = !selectedCategory || !s.category || s.category === selectedCategory;
+    return matchClub && matchCat;
+  });
+
+  const sessionsToExport = [...filteredSessions].sort((a, b) =>
+    String(a.date ?? '').localeCompare(String(b.date ?? ''))
+  );
+
+  const teamPlayers = allPlayers.filter((p) => {
+    const matchClub = !clubId || !p.clubId || p.clubId === clubId;
+    const matchCat = !selectedCategory || !p.category || p.category === selectedCategory;
+    return matchClub && matchCat;
+  });
 
   const headers = [
     'Numéro',
     'Nom',
     'Prénom',
     'Poste',
-    ...sessionsToExport.map((s) => `${s.dayLabel} (${s.date}) - UA`),
+    ...sessionsToExport.map((s) => `${s.dayLabel ?? s.date} (${s.date}) - UA`),
     'Total Charge (UA)',
     'Total Minutes',
     'Nb Séances'
@@ -2834,22 +2852,24 @@ function CoachDashboard({
     let count = 0;
 
     const sessionCols = sessionsToExport.map((s) => {
-      const entry = appData.entries.find(
+      const entry = allEntries.find(
         (e) => e.sessionId === s.id && e.playerId === player.id
       );
       if (!entry) return '';
-      const load = Number(entry.rpe) * Number(entry.duration);
+      const rpe = Number(entry.rpe) || 0;
+      const duration = Number(entry.duration) || 0;
+      const load = rpe * duration;
       totalLoad += load;
-      totalMin += Number(entry.duration);
+      totalMin += duration;
       count += 1;
       return load;
     });
 
     return [
-      player.number,
-      player.lastName,
-      player.firstName,
-      player.position,
+      player.number ?? '',
+      player.lastName ?? '',
+      player.firstName ?? '',
+      player.position ?? '',
       ...sessionCols,
       totalLoad,
       totalMin,
@@ -2857,7 +2877,6 @@ function CoachDashboard({
     ];
   });
 
-  // \uFEFF = BOM UTF-8 indispensable pour qu'Excel lise bien les accents français
   const csvContent =
     '\uFEFF' +
     [
@@ -2869,7 +2888,9 @@ function CoachDashboard({
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Suivi_RPE_${currentClub.name.replace(/\s+/g, '_')}_${selectedCategory.replace(/\s+/g, '_')}.csv`;
+  const safeClub = String(currentClub?.name ?? 'Club').replace(/\s+/g, '_');
+  const safeCat = String(selectedCategory ?? 'Categorie').replace(/\s+/g, '_');
+  a.download = `Suivi_RPE_${safeClub}_${safeCat}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 };
