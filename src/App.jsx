@@ -199,20 +199,7 @@ const INITIAL_DATA = {
     { id: 'p_25', clubId: 'fc-bondues', category: 'U18 R1', number: 25, firstName: 'Younes', lastName: 'HSSIKOUR', position: 'Milieu', medicalStatus: 'Apte', chronicLoadAvg: 1100 },
     { id: 'p_26', clubId: 'fc-bondues', category: 'U18 R1', number: 26, firstName: 'Gabriel', lastName: 'DUBOIS', position: 'Défenseur', medicalStatus: 'Apte', chronicLoadAvg: 1250 }
   ],
-  sessions: [
-    {
-      id: 's_2026_12_08',
-      clubId: 'fc-bondues',
-      category: 'U18 R1',
-      weekNumber: 2,
-      dayLabel: 'Mardi 08/12',
-      title: 'Mardi 08/12 - Entraînement',
-      theme: 'Séance terrain (65 min effectives / 90 min · Terrain Obeaux)',
-      type: 'training',
-      date: '2026-12-08',
-      totalDuration: 90,
-      effectiveDuration: 65
-    },
+  sessions: [     
     {
       id: 's_2027_01_15',
       clubId: 'fc-bondues',
