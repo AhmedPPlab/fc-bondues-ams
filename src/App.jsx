@@ -201,7 +201,7 @@ const INITIAL_DATA = {
   ],
   sessions: [     
     {
-      id: 's_2027_01_15',
+      id: 's_2027_01_12',
       clubId: 'fc-bondues',
       category: 'U18 R1',
       weekNumber: 2,
