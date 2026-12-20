@@ -1049,6 +1049,35 @@ const cloudUpsertRow = async (payloadData) => {
     throw new Error(`HTTP ${response.status} ${errText}`);
   }
 };
+const cloudSubmitEntryRpc = async (entryObj) => {
+  if (!isCloudConfigured) return null;
+
+  const deterministicEntry = {
+    ...entryObj,
+    id: entryObj.id || `${entryObj.sessionId}_${entryObj.playerId}`,
+    updatedAt: entryObj.updatedAt || new Date().toISOString()
+  };
+
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/submit_ams_entry`, {
+    method: 'POST',
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      p_row_id: CLOUD_ROW_ID,
+      p_entry: deterministicEntry
+    })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`RPC submit_ams_entry HTTP ${response.status} ${errText}`);
+  }
+
+  return await response.json();
+};
 
 // ============================================================================
 // COMPOSANT RACINE : GESTION D'ÉTAT, SYNCHRONISATION CLOUD & NAVIGATION
@@ -1067,7 +1096,8 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState(isCloudConfigured ? 'syncing' : 'local');
   const [syncErrorDetail, setSyncErrorDetail] = useState('');
   const isRemoteUpdateRef = useRef(false);
-  const isPushingRef = useRef(false);
+  const isPushingRef = useRef(false);  
+  const skipNextPushRef = useRef(false);
   const lastRemoteUpdatedAtRef = useRef('');
 
   const [toast, setToast] = useState(null);
@@ -1128,6 +1158,11 @@ export default function App() {
 
   // Sauvegarde locale immédiate + synchronisation ascendante vers Supabase
   useEffect(() => {
+        if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
     } catch (error) {
@@ -1509,7 +1544,7 @@ export default function App() {
   ]);
 
   // Handlers CRUD (Saisies RPE, Séances, Joueurs, Infirmerie)
-  const handleSaveRpeEntry = ({
+  const handleSaveRpeEntry = async ({
     sessionId,
     playerId,
     newPlayerInfo,
@@ -1520,51 +1555,55 @@ export default function App() {
     painZone,
     painLevel
   }) => {
-    setAppData((prev) => {
-      let targetPlayerId = playerId;
-      const updatedPlayers = [...prev.players];
+    let targetPlayerId = playerId;
+    let createdNewPlayer = null;
 
-      if (!targetPlayerId && newPlayerInfo) {
-        targetPlayerId = `p_${Date.now()}`;
-        updatedPlayers.push({
-          id: targetPlayerId,
-          clubId: selectedClubId,
-          category: selectedCategory,
-          number: updatedPlayers.length + 1,
-          firstName: newPlayerInfo.firstName.trim(),
-          lastName: newPlayerInfo.lastName.trim(),
-          position: newPlayerInfo.position || 'Milieu',
-          medicalStatus: 'Apte',
-          chronicLoadAvg: 1100
-        });
-      }
-
-      const nowStr = new Date().toLocaleTimeString('fr-FR', {
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-
-      const existingIdx = prev.entries.findIndex(
-        (e) => e.sessionId === sessionId && e.playerId === targetPlayerId
-      );
-
-      const newEntryObj = {
-        id: existingIdx >= 0 ? prev.entries[existingIdx].id : `e_${Date.now()}`,
-        sessionId,
-        playerId: targetPlayerId,
-        rpe: Number(rpe),
-        duration: Number(duration),
-        isCustomDuration: Boolean(isCustomDuration),
-        painStatus: painStatus || 'ras',
-        painZone: painStatus !== 'ras' ? painZone : '',
-        painLevel: painStatus !== 'ras' ? Number(painLevel) : 0,
-        timestamp: `Aujourd'hui ${nowStr}`
+    if (!targetPlayerId && newPlayerInfo) {
+      targetPlayerId = `p_${Date.now()}`;
+      createdNewPlayer = {
+        id: targetPlayerId,
+        clubId: selectedClubId,
+        category: selectedCategory,
+        number: appData.players.length + 1,
+        firstName: newPlayerInfo.firstName.trim(),
+        lastName: newPlayerInfo.lastName.trim(),
+        position: newPlayerInfo.position || 'Milieu',
+        medicalStatus: 'Apte',
+        chronicLoadAvg: 1100
       };
+    }
 
-      const updatedEntries =
-        existingIdx >= 0
-          ? prev.entries.map((e, i) => (i === existingIdx ? newEntryObj : e))
-          : [...prev.entries, newEntryObj];
+    const nowStr = new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    const deterministicId = `${sessionId}_${targetPlayerId}`;
+    const newEntryObj = {
+      id: deterministicId,
+      sessionId,
+      playerId: targetPlayerId,
+      rpe: Number(rpe),
+      duration: Number(duration),
+      isCustomDuration: Boolean(isCustomDuration),
+      painStatus: painStatus || 'ras',
+      painZone: painStatus !== 'ras' ? painZone : '',
+      painLevel: painStatus !== 'ras' ? Number(painLevel) : 0,
+      timestamp: `Aujourd'hui ${nowStr}`,
+      updatedAt: new Date().toISOString()
+    };
+
+    // Mise à jour optimiste locale (sans déclencher un upsert complet inutile si RPC OK)
+    skipNextPushRef.current = isCloudConfigured;
+    setAppData((prev) => {
+      const updatedPlayers = createdNewPlayer
+        ? [...prev.players, createdNewPlayer]
+        : prev.players;
+
+      const filteredEntries = prev.entries.filter(
+        (e) => !(e.sessionId === sessionId && e.playerId === targetPlayerId)
+      );
+      const updatedEntries = [...filteredEntries, newEntryObj];
 
       const updatedInjuries = [...prev.injuries];
       if (painStatus === 'blessure' || painStatus === 'gene') {
@@ -1603,9 +1642,34 @@ export default function App() {
       };
     });
 
-    showToast(`Check-in enregistré ! Charge calculée : ${rpe * duration} UA`, 'success');
+    if (isCloudConfigured) {
+      try {
+        setSyncStatus('syncing');
+        const rpcData = await cloudSubmitEntryRpc(newEntryObj);
+        if (rpcData && typeof rpcData === 'object') {
+          skipNextPushRef.current = true;
+          isRemoteUpdateRef.current = true;
+          setAppData((prev) => ({
+            ...prev,
+            entries: Array.isArray(rpcData.entries) ? rpcData.entries : prev.entries
+          }));
+        }
+        setSyncStatus('connected');
+        setSyncErrorDetail('');
+        showToast(`Check-in enregistré ! Charge calculée : ${rpe * duration} UA`, 'success');
+      } catch (err) {
+        console.error('Erreur RPC submit_ams_entry:', err);
+        skipNextPushRef.current = false;
+        setSyncStatus('error');
+        setSyncErrorDetail(err?.message || 'Erreur RPC Supabase');
+        showToast('Enregistré en local, nouvelle tentative cloud en cours...', 'error');
+      }
+    } else {
+      showToast(`Check-in enregistré ! Charge calculée : ${rpe * duration} UA`, 'success');
+    }
   };
 
+  
   const handleUpdateSession = (sessionId, updates, applyToAllEntries = false) => {
     setAppData((prev) => {
       const updatedSessions = prev.sessions.map((s) =>
